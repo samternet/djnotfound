@@ -2,9 +2,10 @@
 
 What changed in each version, newest first.
 
-## Next
+## 1.1.0
 
 - Pick the colour of every page, the TV screen and the 3D sphere in App settings
+- Links to the VPN provider list and to Rubber Band work again
 
 ## 1.0.0
 

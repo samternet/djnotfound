@@ -955,4 +955,19 @@ requestAnimationFrame(draw);
   if (!document.hidden) await refresh();
   setTimeout(loop, party === "closed" || party === "over" ? 20000 : voteEnd || mixAt ? 3000 : 7000);
 })();
-document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+// the host's colour: one question that stays open until it changes, so it needn't wait for the next refresh
+let hold = null;
+(async function colour() {
+  let wait = 1000;  // after an answer: the new colour is loading
+  if (!document.hidden && window.hues) {
+    hold = new AbortController();
+    const late = setTimeout(() => hold.abort(), 70000);
+    try {
+      const r = await fetch("/api/hue?c=" + hues.slice(1), { method: "POST", body: "{}", signal: hold.signal });
+      if (r.ok) repaint((await r.json()).hue); else wait = 30000;
+    } catch { wait = document.hidden ? 1000 : 10000; }
+    clearTimeout(late);
+  }
+  setTimeout(colour, wait);
+})();
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); else if (hold) hold.abort(); });

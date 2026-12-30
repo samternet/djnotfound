@@ -2,6 +2,10 @@
 
 What changed in each version, newest first.
 
+## Next
+
+- A new colour shows on guests' phones within a second
+
 ## 1.1.0
 
 - Pick the colour of every page, the TV screen and the 3D sphere in App settings

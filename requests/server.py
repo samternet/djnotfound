@@ -2,6 +2,7 @@
 
 It holds no songs, no database and no secrets. It can only call a few fixed functions on the DJ (OPS), and pass on the
 stream to a TV that the host allowed (sound)."""
+import asyncio
 import ipaddress
 import json
 import os
@@ -86,23 +87,81 @@ async def ask(op: str, body: dict) -> JSONResponse:
         return no(503, "The DJ isn't answering. It may be restarting, try again in a minute.")
 
 
-hues = {"at": -9.0, "map": {}, "js": "window.hue=function(h){return h};window.tone=function(h){return[1,3,5].map(function(i){return parseInt(h.substr(i,2),16)/255})};window.repaint=function(p){if(p)location.reload()};"}
+hues = {"at": -9.0, "map": {}, "js": ""}
+
+
+HOLD, HOLDS = 50, 300  # seconds a phone's question about the colour can stay open, and how many phones can have one open
+turn = asyncio.Condition()
+held, watcher = 0, None
+
+
+async def colours() -> None:
+    """Asks the DJ for the host's colour, and tells the phones that wait for a new one. Without an answer the last one stays."""
+    hues["at"], old = time.monotonic(), hues["js"]
+    try:
+        r = await client.post("/guest/colours", content="{}", timeout=2)
+        if r.status_code == 200 and "js" in r.json():
+            hues.update(r.json())
+    except (httpx.HTTPError, ValueError):
+        pass
+    if hues["js"] != old:
+        async with turn:
+            turn.notify_all()
+
+
+def pick() -> str:
+    m = re.search(r'w\.hues = "(#[0-9a-f]{6})"', hues["js"])
+    return m[1] if m else "#ff7a4d"
+
+
+async def watch() -> None:
+    """One question a second to the DJ, however many phones wait, and none when no phone does."""
+    while held:
+        await colours()
+        await asyncio.sleep(1)
+
+
+async def hue(request: Request):
+    """Answers as soon as the colour isn't the phone's any more, or after HOLD seconds."""
+    global held, watcher
+    if held >= HOLDS or not per_ip.ok(ip(request)):
+        return no(429, "Too many requests. Wait a minute.")
+    has = request.query_params.get("c", "")
+    held += 1
+    try:
+        if watcher is None or watcher.done():
+            watcher = asyncio.create_task(watch())
+        async with turn:
+            await asyncio.wait_for(turn.wait_for(lambda: hues["js"] and pick() != "#" + has), HOLD)
+    except asyncio.TimeoutError:
+        pass
+    finally:
+        held -= 1
+    return JSONResponse({"hue": pick() if hues["js"] else None})
 
 
 async def paint(name: str) -> str:
-    """A file of the page in the host's colour. Without an answer from the DJ it keeps the last one."""
+    """A file of the page in the host's colour."""
     if time.monotonic() - hues["at"] > 2:
-        hues["at"] = time.monotonic()
-        try:
-            r = await client.post("/guest/colours", content="{}", timeout=2)
-            if r.status_code == 200 and "js" in r.json():
-                hues.update(r.json())
-        except (httpx.HTTPError, ValueError):
-            pass
-    if name == "colours.js":
-        return hues["js"]
+        await colours()
     with open(os.path.join(WEB, name), encoding="utf-8") as f:
-        return HEX.sub(lambda m: hues["map"].get(m[0], m[0]), f.read())
+        text = f.read()
+    if name == "colours.js":
+        return text.replace("MAP,", json.dumps(hues["map"]) + ",").replace("PICK\"", pick() + "\"")
+    text = HEX.sub(lambda m: hues["map"].get(m[0], m[0]), text)
+    return re.sub(r"/(colours|style|tv)\.(js|css)\"", lambda m: m[0] if m[0] == '/tv.js"' else f'/{m[1]}-{pick()[1:]}.{m[2]}"', text) if name.endswith(".html") else text
+
+
+async def painted(request: Request):
+    """A file with a colour in its name. Only ever in that colour, because Cloudflare may keep it."""
+    name, c = request.path_params["name"], request.path_params["c"]
+    kind = {"colours.js": "text/javascript", "style.css": "text/css", "tv.css": "text/css"}.get(f"{name}.{request.path_params['kind']}")
+    if not kind or not per_ip.ok(ip(request)):
+        return no(404, "unknown")
+    if pick() != "#" + c and time.monotonic() - hues["at"] > .2:
+        await colours()
+    text = await paint(f"{name}.{request.path_params['kind']}")
+    return Response(text, media_type=kind) if pick() == "#" + c else no(404, "unknown")
 
 
 async def page(request: Request):
@@ -194,7 +253,7 @@ async def health(request: Request):
 
 app = Starlette(routes=[
     Route("/", page), Route("/tv", page), Route("/tv/sound", sound), Route("/tv.js", static("tv.js", "text/javascript")), Route("/tv.css", static("tv.css", "text/css")), Route("/orb.js", static("orb.js", "text/javascript")),
-    Route("/colours.js", static("colours.js", "text/javascript")), Route("/app.js", static("app.js", "text/javascript")),
+    Route("/{name}-{c}.{kind}", painted), Route("/api/hue", hue, methods=["POST"]), Route("/colours.js", static("colours.js", "text/javascript")), Route("/app.js", static("app.js", "text/javascript")),
     Route("/style.css", static("style.css", "text/css")), Route("/healthz", health), Route("/fonts/{name}", font),
     Route("/api/{op}", api, methods=["POST"]),
 ])
@@ -217,4 +276,4 @@ class Headers:
 
 if __name__ == "__main__":
     uvicorn.run(Headers(), host="0.0.0.0", port=int(os.environ.get("PORT", "9160")), log_level="warning",
-                server_header=False, limit_concurrency=200, timeout_keep_alive=10)
+                server_header=False, limit_concurrency=200 + HOLDS, timeout_keep_alive=10)

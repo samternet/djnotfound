@@ -157,6 +157,13 @@
     <div><b>The same song can be asked for again after</b><div class="seg" data-p="again_min"><button data-v="0">Any time</button><button data-v="30">30 min</button><button data-v="60">1 hour</button><button data-v="180">3 hours</button></div></div>
   </section>
   <section>
+    <h3 class="n">Colour</h3>
+    <p class="dim">For every page, the TV screen and the 3D sphere.</p>
+    <div id="colours"><button data-v="#FF7A4D" aria-label="Orange"></button><button data-v="#FF5C6C" aria-label="Red"></button><button data-v="#FF70B0" aria-label="Pink"></button><button data-v="#BE82FF" aria-label="Purple"></button><button data-v="#5EA2FF" aria-label="Blue"></button><button data-v="#2FD0C8" aria-label="Teal"></button><button data-v="#4ECF6C" aria-label="Green"></button><button data-v="#FFC93D" aria-label="Yellow"></button></div>
+    <label class="split tap"><b>Pick any colour</b><input type="color" id="own"></label>
+    <p class="dim" id="own-said" role="status"></p>
+  </section>
+  <section>
     <h3 class="n">TV screen</h3>
     <label class="split tap"><b>Jokes on the TV screen</b><input type="checkbox" id="tv-jokes"></label>
   </section>
@@ -195,6 +202,7 @@
     <p class="dim">Tap a section that's wrong and pick what it really is: the DJ uses your correction from then on. Red lines are exact drops. The white line is the playhead when the song is on a deck.</p>
   </div>
 </div>
+<script src="/static/colours.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

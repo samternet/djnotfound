@@ -239,7 +239,7 @@ function sectionText(d, pos, rate) {
 function drawWave(k, d, pos, live) {
   const cv = k.cv, w = WAVES[d.id] && WAVES[d.id].v, W = k.w, H = k.h;
   if (!W || !H) return;
-  const n = Math.floor(W / 5), at = live ? Math.floor((pos / d.duration) * n) : -1, key = `${d.id}|${W}|${H}|${at}|${!!w}`;
+  const n = Math.floor(W / 5), at = live ? Math.floor((pos / d.duration) * n) : -1, key = `${d.id}|${W}|${H}|${at}|${!!w}|${hues}`;
   if (cv._k === key) return;
   cv._k = key;
   const dpr = window.devicePixelRatio || 1;
@@ -249,7 +249,7 @@ function drawWave(k, d, pos, live) {
   if (w) w.t.forEach((t, i) => { const j = Math.min(n - 1, Math.floor((t / d.duration) * n)); v[j] = Math.max(v[j], w.v[i] / 100); });
   for (let i = 0; i < n; i++) {
     const h = Math.max(2, Math.pow(v[i], 1.25) * H);
-    g.fillStyle = i <= at ? "#ff7a4d" : "#8a4a4c";
+    g.fillStyle = hue(i <= at ? "#ff7a4d" : "#8a4a4c");
     g.fillRect(i * 5, H - h, 3, h);
   }
 }
@@ -459,6 +459,7 @@ let S0 = null, libShown = "";
 function render(raw) {
   if (raw !== S0) { S0 = raw; stateAt = performance.now(); }
   const s = S = fixSides(raw), L = s.library, set = s.settings, t = s.transition, live = s.live_deck;
+  repaint(s.hue);
   renderBoot(s);
   document.body.classList.toggle("run", s.running);
   if (live && s.running) updateMediaSession(live);
@@ -623,6 +624,10 @@ function paintPrefs(p) {
   $("#vpn-on").checked = p.vpn;
   $("#tv-jokes").checked = p.tv_jokes;
   $("#vpn-fail").hidden = !p.vpn;
+  document.querySelectorAll("#colours button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.v.toLowerCase() === p.colour));
+  $("#own").value = p.colour;
+  $("#own-said").textContent = p.shown === p.colour ? "" : "Shown a little lighter or darker than your pick, so everything stays easy to read.";
+  repaint(p.colour);
   document.querySelectorAll("#appdlg .seg").forEach((g) => g.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === String(p[g.dataset.p]))));
   $("#jingle-t").textContent = p.jingle || "None";
   $("#jingle-no").hidden = !p.jingle;
@@ -639,6 +644,8 @@ $("#to-app").onclick = async () => {
 document.querySelectorAll("#appdlg .seg").forEach((g) => (g.onclick = (e) => { const b = e.target.closest("button"); if (b) setPref({ [g.dataset.p]: JSON.parse(b.dataset.v) }); }));
 $("#vpn-on").onchange = (e) => setPref({ vpn: e.target.checked });
 $("#tv-jokes").onchange = (e) => setPref({ tv_jokes: e.target.checked });
+$("#colours").onclick = (e) => { const b = e.target.closest("button"); if (b) setPref({ colour: b.dataset.v.toLowerCase() }); };
+$("#own").onchange = (e) => setPref({ colour: e.target.value });
 $("#jingle-no").onclick = () => setPref({ jingle: 0 });
 $("#vpn-test").onclick = async () => {
   const b = $("#vpn-test"), say = (m) => { $("#vpn-said").textContent = m; };

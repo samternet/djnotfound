@@ -176,7 +176,7 @@ let orb = null, orbAsked = false, ball = null, goal = null, placed = 0, sharp = 
 function loadOrb() {
   orbAsked = true;
   const c = $("orb"), j = document.createElement("script");
-  const make = () => { try { orb = window.Orb(c, [34 / 255, 9 / 255, 13 / 255], 3); } catch { orb = null; } };  // --bg
+  const make = () => { try { orb = window.Orb(c, "#22090d", 3); } catch { orb = null; } };  // --bg
   j.src = "/orb.js";
   j.onload = make;
   document.body.append(j);
@@ -231,7 +231,7 @@ function drawOrb(ms, dt, play) {
   ball = ball ? ball.map((v, i) => v + (goal[i] - v) * (1 - Math.exp(-dt * 8))) : goal;
   const k = c.width / c.clientWidth, still = calm.matches;
   orb.draw(still ? 0 : ms / 1000, still ? 0 : dt, high, ball[0] * k, ball[1] * k, ball[2] * k,
-    [{ size: 1, a: play ? 1 : .5, col: [1, .42, .25], low: 1, mid: 1, high: 1, seed: 0 }]);
+    [{ size: 1, a: play ? 1 : .5, col: tone("#ff6b40"), low: 1, mid: 1, high: 1, seed: 0 }]);
   ran += dt;
   slow += dt > .045 ? dt : 0;
   if (ran < 5) return;
@@ -381,7 +381,7 @@ $("share").onclick = async () => {
 };
 function drawCard(c) {
   const first = c.n === 1, g = $("card").getContext("2d"), X = 96, W = 1080 - 2 * X;
-  const paper = first ? "#ff7a4d" : "#3a1219", ink = first ? "#22090d" : "#fff0ea", hot = first ? "#22090d" : "#ff7a4d";
+  const paper = hue(first ? "#ff7a4d" : "#3a1219"), ink = hue(first ? "#22090d" : "#fff0ea"), hot = hue(first ? "#22090d" : "#ff7a4d");
   const big = "'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif", text = "Barlow, system-ui, sans-serif";
   const put = (t, y, px, color, face = big, weight = 700) => {  // one line, as large as px and no wider than the card
     g.font = `${weight} ${px}px ${face}`;
@@ -480,8 +480,9 @@ $("yours").addEventListener("close", () => { for (const a of $("yours").getAnima
 let voteSong = "";
 async function refresh() {
   if (pass) await useKey();
-  const t = performance.now(), { vote: v, eq, mix: m, ...s } = await call("state");
+  const t = performance.now(), { vote: v, eq, mix: m, hue: pick, ...s } = await call("state");
   const half = (t + performance.now()) / 2;  // about when the DJ answered; what follows can take a while
+  repaint(pick);
   hear(eq, t);
   if (s.ok && state && on === "home" && song(s) !== song(state) && !calm.matches && !document.hidden) leaving ??= leave();
   if (leaving) await leaving;

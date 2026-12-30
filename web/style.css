@@ -200,6 +200,20 @@ dialog .soft { background: var(--lift); }
 #appdlg b, #vpn-said { overflow-wrap: anywhere; }
 .seg small { display: block; color: inherit; font-size: 14px; font-weight: 400; }
 .seg [aria-pressed=true] { background: var(--ink); color: var(--bg); }
+#colours { display: grid; grid-template-columns: repeat(8, 1fr); gap: 10px; }
+#colours button { aspect-ratio: 1; min-height: 44px; border-radius: 8px; justify-self: center; }
+#colours [aria-pressed=true] { box-shadow: 0 0 0 3px var(--card), 0 0 0 6px var(--ink); }
+#colours :nth-child(1) { background: #FF7A4D; }
+#colours :nth-child(2) { background: #FF5C6C; }
+#colours :nth-child(3) { background: #FF70B0; }
+#colours :nth-child(4) { background: #BE82FF; }
+#colours :nth-child(5) { background: #5EA2FF; }
+#colours :nth-child(6) { background: #2FD0C8; }
+#colours :nth-child(7) { background: #4ECF6C; }
+#colours :nth-child(8) { background: #FFC93D; }
+#appdlg #own { width: 64px; height: 44px; padding: 3px; flex: none; cursor: pointer; }
+#own-said:empty { display: none; }
+@media (max-width: 520px) { #colours { grid-template-columns: repeat(4, 1fr); } #colours button { width: 100%; height: 48px; aspect-ratio: auto; } }
 .tap { min-height: 48px; cursor: pointer; }
 input[type=checkbox] { width: 28px; height: 28px; margin: 0; flex: none; accent-color: var(--hot); }
 #lib-box { border-top: 1px solid var(--rule); padding-top: 10px; }

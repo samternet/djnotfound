@@ -20,6 +20,8 @@ It runs on your own computer, in Docker. Your music stays with you.
 
 **Doesn't take itself seriously.** Guests get a job interview, a party job, a roast for their song, and things to throw at the TV. The jokes on the TV can be switched off.
 
+**Your colour.** Pick one in App settings, and every page, the TV screen and the 3D sphere change with it.
+
 <p align="center">
   <img src="docs/images/guests.png" width="100%" alt="Four phone screens for guests: joining, the song that plays, adding a song, and the fun page">
 </p>

@@ -19,7 +19,7 @@ from starlette.responses import FileResponse, JSONResponse, Response, StreamingR
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from . import config
+from . import colour, config
 from . import genres as G
 from . import login, prefs
 from .dj import DJ
@@ -72,13 +72,33 @@ def _ver(name: str) -> str:
         return "0"
 
 
+def _pick() -> str:
+    return prefs.load(lib)["colour"] if lib else colour.ORANGE
+
+
+def _paint(text: str) -> str:
+    return colour.paint(text, colour.shades(_pick()))
+
+
+login.paint = _paint
+
+
+async def style(request: Request):
+    with open(os.path.join(config.WEB_DIR, "style.css"), encoding="utf-8") as f:
+        return Response(_paint(f.read()), media_type="text/css", headers={"Cache-Control": "no-cache"})
+
+
+async def colours(request: Request):
+    return Response(colour.script(_pick()), media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+
 async def index(request: Request):
     # version the script/style URLs so phones (iOS Safari caches hard) always load the current ones
     with open(os.path.join(config.WEB_DIR, "index.html"), encoding="utf-8") as f:
         html = f.read()
     for name in ("app.js", "style.css"):
         html = html.replace(f"/static/{name}\"", f"/static/{name}?v={_ver(name)}\"")
-    return Response(html, media_type="text/html", headers={"Cache-Control": "no-cache, no-store"})
+    return Response(_paint(html), media_type="text/html", headers={"Cache-Control": "no-cache, no-store"})
 
 
 async def stream(request: Request):
@@ -225,8 +245,11 @@ async def guest(request: Request):
             raise ValueError
     except ValueError:
         return JSONResponse({"ok": False, "reason": "bad request"}, status_code=400)
-    status, out = await asyncio.to_thread(dj.party.guest, request.path_params["op"], body)
-    return JSONResponse(out, status_code=status)
+    op, pick = request.path_params["op"], _pick()
+    if op == "colours":  # only for the request page itself: guests can't ask for it
+        return JSONResponse({"map": colour.shades(pick), "js": colour.script(pick)})
+    status, out = await asyncio.to_thread(dj.party.guest, op, body)
+    return JSONResponse({**out, "hue": pick} if op in ("state", "tv") else out, status_code=status)
 
 
 LOADING = {"loading": True, "reason": "the DJ is still getting your library ready"}
@@ -259,7 +282,7 @@ async def settings_page(request: Request):
             lib.set_setting("jingle", t["rel"] if t else "")
     name = _jingle()
     vpn = await asyncio.to_thread(lib.imports.vpn) if config.IMPORTS_ENABLED else {}
-    return JSONResponse({"ok": True, **prefs.load(lib), "jingle": await asyncio.to_thread(lib.title_of, name) if name else None,
+    return JSONResponse({"ok": True, **prefs.load(lib), "shown": colour.shades(_pick()).get(colour.ORANGE, colour.ORANGE), "jingle": await asyncio.to_thread(lib.title_of, name) if name else None,
                          "imports": config.IMPORTS_ENABLED, "vpn_kind": vpn.get("kind")})
 
 
@@ -549,7 +572,7 @@ routes = [
     Route("/api/mix/{mid}/note", mix_note, methods=["POST"]),
     Route("/api/notes", mix_notes),
     Route("/api/moves/week", move_week),
-    Mount("/static", GZipMiddleware(StaticFiles(directory=config.WEB_DIR)), name="static"),
+    Mount("/static", GZipMiddleware(Starlette(routes=[Route("/style.css", style), Route("/colours.js", colours), Mount("/", StaticFiles(directory=config.WEB_DIR))])), name="static"),
 ]
 
 app = login.guard(Starlette(routes=routes, lifespan=lifespan))

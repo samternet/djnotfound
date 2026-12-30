@@ -31,8 +31,8 @@
     return { pts: pts, faces: faces, edges: edges };
   }
 
-  window.Orb = function (canvas, ground, shine) {  // null where the browser has no WebGL. ground: the page's colour, [r, g, b] from 0 to 1; shine: the dust's brightness
-    ground = ground || [.082, .027, .043]; shine = shine || 1;
+  window.Orb = function (canvas, ground, shine) {  // null where the browser has no WebGL. ground: the page's colour (they all go through tone() in colours.js); shine: the dust's brightness
+    ground = ground || "#150709"; shine = shine || 1;
     var o = { alpha: false, antialias: true, depth: false, powerPreference: "high-performance" }, gl = canvas.getContext("webgl", o) || canvas.getContext("experimental-webgl", o);
     if (!gl) return null;
     function program(vs, fs) {
@@ -48,22 +48,22 @@
     }
     function buffer(kind, data) { var b = gl.createBuffer(); gl.bindBuffer(kind, b); gl.bufferData(kind, data, gl.STATIC_DRAW); return b; }
     var ball = sphere(8), back = program("attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}",  // the glow, the eclipse ring and a faint grid
-        "uniform vec2 c;uniform vec3 b;uniform float r,e,k,h,g;" +
+        "uniform vec2 c;uniform vec3 b,c1,c2,c3,c4;uniform float r,e,k,h,g;" +
         "void main(){vec2 q=gl_FragCoord.xy-c;float d=length(q)/r;vec3 x=b;" +
-        "x+=vec3(1.,.38,.20)*(.30+.45*e)*exp(-d*d*.42);x+=vec3(1.,.62,.40)*(.10+.55*k)*exp(-d*d*2.6);" +
-        "float a=.55+.45*dot(q/max(length(q),1.),vec2(-.45,.89));x+=vec3(1.,.80,.66)*a*(.40+.6*e)*exp(-abs(d-1.20)*(d<1.2?34.:9.));" +
-        "vec2 l=abs(fract(gl_FragCoord.xy/g)-.5);x+=vec3(1.,.48,.30)*.035*step(.5-1./g,max(l.x,l.y));" +
+        "x+=c1*(.30+.45*e)*exp(-d*d*.42);x+=c2*(.10+.55*k)*exp(-d*d*2.6);" +
+        "float a=.55+.45*dot(q/max(length(q),1.),vec2(-.45,.89));x+=c3*a*(.40+.6*e)*exp(-abs(d-1.20)*(d<1.2?34.:9.));" +
+        "vec2 l=abs(fract(gl_FragCoord.xy/g)-.5);x+=c4*.035*step(.5-1./g,max(l.x,l.y));" +
         "x+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233))+h)*43758.5453)-.5)*.022;gl_FragColor=vec4(x,1.);}"),
       dust = program("attribute vec4 p;uniform float t,e,b;uniform vec2 c,s;varying float a;void main(){vec3 q=p.xyz+.06*sin(vec3(t*.21,t*.17,t*.13)+p.zxy*9.);float z=1.+fract(q.z+t*.012);" +
         "vec2 d=vec2(q.xy/z)*2.2;gl_Position=vec4(c+d*vec2(s.y/s.x,1.),0.,1.);gl_PointSize=(1.2+p.w*2.6)*(1.+e*.9)*s.y/760.;a=b*(.18+.6*p.w)*(.5+e)*sin(3.14159*(z-1.));}",
-        "varying float a;void main(){float d=1.-2.*distance(gl_PointCoord,vec2(.5));gl_FragColor=vec4(vec3(1.,.62,.45)*a*max(d,0.),1.);}"),
+        "uniform vec3 col;varying float a;void main(){float d=1.-2.*distance(gl_PointCoord,vec2(.5));gl_FragColor=vec4(col*a*max(d,0.),1.);}"),
       wire = program("attribute vec3 p;uniform float t,r,seed;uniform vec3 e;uniform vec2 c,s;uniform mat3 m;varying float f,k;" + NOISE +
         "void main(){vec3 q=p+seed;float n=sn(q*.85+t*.28),n2=sn(q*1.9-t*.4),n3=sn(q*4.6+t*.9);" +
         "float b=1.+n*(.07+.34*e.x)+n2*.24*e.y+max(n3,0.)*.34*e.z+.08*e.x*e.x;vec3 v=m*p;f=v.z;k=clamp((b-1.)*2.4,0.,1.);v*=b*r;float z=1./(1.-v.z/r*.16);" +
         "gl_Position=vec4(c+v.xy*z/s*2.,0.,1.);gl_PointSize=(1.5+4.5*k)*s.y/760.;}",
-        "uniform vec3 col;uniform float a,kind;varying float f,k;void main(){float edge=1.-abs(f),w=f>0.?1.:.30;" +
+        "uniform vec3 col,tip;uniform float a,kind;varying float f,k;void main(){float edge=1.-abs(f),w=f>0.?1.:.30;" +
         "float x=kind<.5?(.26+.74*edge*edge+.7*k)*w:kind<1.5?.05+.20*edge*edge*edge:max(0.,1.-2.*distance(gl_PointCoord,vec2(.5)))*(.25+k*1.4)*w;" +
-        "gl_FragColor=vec4(mix(col,vec3(1.,.93,.88),k*.55)*x*a,1.);}"),
+        "gl_FragColor=vec4(mix(col,tip,k*.55)*x*a,1.);}"),
       quad = buffer(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3])), pts = buffer(gl.ARRAY_BUFFER, new Float32Array(ball.pts)),
       faces = buffer(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(ball.faces)), edges = buffer(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(ball.edges)),
       grains = new Float32Array(260 * 4), turn = 0, tilt = .35, spin = 0, lean = 0, i;
@@ -71,6 +71,7 @@
     grains = buffer(gl.ARRAY_BUFFER, grains);
     gl.enableVertexAttribArray(0); gl.enable(gl.BLEND);
 
+    function paint(at, h) { h = window.tone(h); gl.uniform3f(at, h[0], h[1], h[2]); }
     function use(p, buf, n, c, w, h) {
       gl.useProgram(p.p); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.vertexAttribPointer(0, n, gl.FLOAT, false, 0, 0);
       if (p.u.c && p !== back) gl.uniform2f(p.u.c, c[0] / w * 2 - 1, c[1] / h * 2 - 1);
@@ -89,14 +90,14 @@
         gl.viewport(0, 0, w, h);
         gl.blendFunc(gl.ONE, gl.ZERO);
         use(back, quad, 2, c, w, h);
-        gl.uniform2f(back.u.c, c[0], c[1]); gl.uniform3f(back.u.b, ground[0], ground[1], ground[2]); gl.uniform1f(back.u.r, r); gl.uniform1f(back.u.e, (low + mid + high) / 3); gl.uniform1f(back.u.k, low * low); gl.uniform1f(back.u.h, t % 7); gl.uniform1f(back.u.g, Math.round(h / 20));
+        gl.uniform2f(back.u.c, c[0], c[1]); paint(back.u.b, ground); paint(back.u.c1, "#ff6133"); paint(back.u.c2, "#ff9e66"); paint(back.u.c3, "#ffcca8"); paint(back.u.c4, "#ff7a4d"); gl.uniform1f(back.u.r, r); gl.uniform1f(back.u.e, (low + mid + high) / 3); gl.uniform1f(back.u.k, low * low); gl.uniform1f(back.u.h, t % 7); gl.uniform1f(back.u.g, Math.round(h / 20));
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         gl.blendFunc(gl.ONE, gl.ONE);
         use(dust, grains, 4, c, w, h);
-        gl.uniform1f(dust.u.t, t % 5000); gl.uniform1f(dust.u.e, high); gl.uniform1f(dust.u.b, shine);
+        gl.uniform1f(dust.u.t, t % 5000); gl.uniform1f(dust.u.e, high); gl.uniform1f(dust.u.b, shine); paint(dust.u.col, "#ff9e73");
         gl.drawArrays(gl.POINTS, 0, 260);
         use(wire, pts, 3, c, w, h);
-        gl.uniform1f(wire.u.t, t % 5000);
+        gl.uniform1f(wire.u.t, t % 5000); paint(wire.u.tip, "#ffede0");
         for (i = 0; i < balls.length; i++) {
           b = balls[i];
           if (b.a < .01) continue;

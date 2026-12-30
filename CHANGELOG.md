@@ -2,6 +2,10 @@
 
 What changed in each version, newest first.
 
+## Next
+
+- Pick the colour of every page, the TV screen and the 3D sphere in App settings
+
 ## 1.0.0
 
 The first version.

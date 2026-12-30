@@ -146,7 +146,7 @@
   }
   function answer(s, sent, off, mine) {  // returns the seconds until the next question, 0 for none
     if (!s) { if (Date.now() - answered > 20000) $("lost").hidden = false; return 5; }
-    answered = Date.now(); $("lost").hidden = true; fresh = false;
+    answered = Date.now(); $("lost").hidden = true; fresh = false; repaint(s.hue);
     if (s.ok) { was = true; if (want && mine === sid && typeof s.anchor === "number") anchor = s.anchor; show(s); hear(s.eq, sent, off); plan = s.desk || null; shake = s.shake || null; return 4; }
     if (s.n) { say("Waiting for the DJ", s.n, "Open Party in the DJ app and allow the screen with this number.", !FULL ? "" : TV ? "Press OK on the remote for full screen." : lap ? "Click anywhere for full screen." : ""); return 2; }
     if (s.closed) { fresh = true; was = was || !!s.awards; say("", was ? "DJ still not found. Great night, though." : "The party hasn't started", "Leave this page open. A number for the DJ shows here when " + (was ? "the next one starts." : "it does.")); awards(s.awards || []); return 6; }
@@ -287,12 +287,12 @@
         y = d.beats[i]; x = w / 2 + (y[0] - t) / 16 * w;
         if (x < -wide || x > w + wide) continue;
         tall = Math.max(.05, y[1] / 100) * (h / 2 - 2);
-        g.fillStyle = k ? y[2] ? "#fff0ea" : "#a08580" : y[2] ? "#ff7a4d" : "#a24a31";
+        g.fillStyle = hue(k ? y[2] ? "#fff0ea" : "#a08580" : y[2] ? "#ff7a4d" : "#a24a31");
         g.fillRect(Math.round(x), k ? h / 2 + 1 : h / 2 - 1 - tall, wide, tall);
       }
     }
-    g.fillStyle = "#6b2f36"; g.fillRect(0, h / 2 - 1, w, 2);
-    g.fillStyle = "#fff0ea"; g.fillRect(w / 2 - 1.5, 0, 3, h);
+    g.fillStyle = hue("#6b2f36"); g.fillRect(0, h / 2 - 1, w, 2);
+    g.fillStyle = hue("#fff0ea"); g.fillRect(w / 2 - 1.5, 0, 3, h);
   }
   function solo(d, m, t) {
     var v = at(d, t), pos = v[0] / 100, i, p, now = null, next = null, beat = Math.floor((pos - d.first) / d.bar * 4), n = Math.floor(t * 1000), k = $("lamps").children, left;
@@ -316,13 +316,13 @@
     g.clearRect(0, 0, w, h);
     for (i = 0; i < n; i++) {
       s = i / n * d.dur; tall = Math.max(.04, d.shape[i] / 100) * h * .84;
-      g.fillStyle = m && s >= m.from ? "#4d1d25" : s <= pos ? "#ff7a4d" : "#9c5a5f";
+      g.fillStyle = hue(m && s >= m.from ? "#4d1d25" : s <= pos ? "#ff7a4d" : "#9c5a5f");
       g.fillRect(Math.round(i / n * w), h - tall, Math.max(1, Math.floor(w / n * .7)), tall);
     }
-    g.fillStyle = "#d3aba6";
+    g.fillStyle = hue("#d3aba6");
     for (i = 1; i < d.parts.length; i++) if (d.parts[i][2] !== d.parts[i - 1][2]) g.fillRect(Math.round(d.parts[i][0] / d.dur * w), 0, 2, h * .12);
-    if (m) { x = Math.round(m.from / d.dur * w); g.fillStyle = "#ff9a77"; g.fillRect(x, 0, Math.max(2, h * .05), h); }
-    g.fillStyle = "#fff0ea"; g.fillRect(Math.round(pos / d.dur * w) - 2, 0, 4, h);
+    if (m) { x = Math.round(m.from / d.dur * w); g.fillStyle = hue("#ff9a77"); g.fillRect(x, 0, Math.max(2, h * .05), h); }
+    g.fillStyle = hue("#fff0ea"); g.fillRect(Math.round(pos / d.dur * w) - 2, 0, 4, h);
   }
 
   // ---- the jokes, only in the picture: the sound and the mix never know. Every TV works them out from the DJ's plan and
@@ -471,7 +471,7 @@
     for (i = bits.length - 1; i >= 0; i--) {
       f = bits[i]; f.vy += h * 1.1 * dt; f.vx *= 1 - .6 * dt; f.x += f.vx * dt; f.y += f.vy * dt; f.r += f.vr * dt; f.left -= dt;
       if (f.left < 0 || f.y > h + 40 && f.vy > 0) { bits.splice(i, 1); continue; }
-      g.save(); g.translate(f.x, f.y); g.rotate(f.r); g.fillStyle = f.c; g.fillRect(-f.s, -f.s / 2, f.s * 2, f.s); g.restore();
+      g.save(); g.translate(f.x, f.y); g.rotate(f.r); g.fillStyle = hue(f.c); g.fillRect(-f.s, -f.s / 2, f.s * 2, f.s); g.restore();
     }
     g.textAlign = "center"; g.textBaseline = "middle";
     for (i = flying.length - 1; i >= 0; i--) {
@@ -482,12 +482,12 @@
       else { x = f.x; k = 1 + .35 * Math.exp(-(p - .8) * 9) * Math.cos((p - .8) * 26); y = f.y + (p > 2.7 ? Math.pow(p - 2.7, 2) * h * 1.4 : 0); }  // it hits the glass, sticks and slides off
       g.save(); g.translate(x, y); g.save();
       g.rotate(p < .8 ? f.turn * (.8 - p) : 0); g.scale(k, k);
-      g.font = Math.round(f.px) + "px sans-serif"; g.fillStyle = "#fff0ea"; g.fillText(f.e, 0, 0); g.restore();
+      g.font = Math.round(f.px) + "px sans-serif"; g.fillStyle = hue("#fff0ea"); g.fillText(f.e, 0, 0); g.restore();
       if (f.name && p > .8 && p < 2.7) {
         g.font = "600 " + Math.round(f.px * .24) + "px Barlow, sans-serif"; half = g.measureText(f.name).width / 2 + f.px * .1;
         k = Math.max(half - x + 4, Math.min(0, w - half - x - 4));
-        g.fillStyle = "#22090d"; g.fillRect(k - half, f.px * .62, half * 2, f.px * .36);
-        g.fillStyle = "#fff0ea"; g.fillText(f.name, k, f.px * .81);
+        g.fillStyle = hue("#22090d"); g.fillRect(k - half, f.px * .62, half * 2, f.px * .36);
+        g.fillStyle = hue("#fff0ea"); g.fillText(f.name, k, f.px * .81);
       }
       g.restore();
     }
@@ -496,7 +496,6 @@
 
   // ---- the 3D view: a sphere for each song that plays. orb.js loads when it is chosen; a slow TV goes back to the bars
   var orb = null, spot = null, pale = 0, slow = 0, shown = 0, notes = [], held = {}, noted = 0, VIEW = "tvView";
-  var CORAL = [1, .42, .25], LIGHT = [1, .88, .80];
   function choose(on, keep) {
     if (on && !window.Orb) {
       var j = document.createElement("script"); j.src = "/orb.js"; j.onload = function () { choose(true, keep); }; document.body.appendChild(j);
@@ -517,7 +516,7 @@
     spot = [(thin ? box.width / 2 : (a.right + b.left) / 2 - box.left) * k, (thin ? 2.45 * px : box.height * .5 - (lap ? .1 : .15) * px) * k, Math.min(wide, high) / 2 / 1.88 * k];
   }
   function round(t, dt, mixed) {
-    var m = plan && plan.mix, a = null, b = null, balls = [], full = [0, 0, 100, 100, 100, 100], pa = 1, pb = 0;
+    var m = plan && plan.mix, a = null, b = null, balls = [], CORAL = tone("#ff6b40"), LIGHT = tone("#ffe0cc"), full = [0, 0, 100, 100, 100, 100], pa = 1, pb = 0;
     if (mixed !== null) {
       if (m && plan.b.s && mixed < m.end) { a = at(plan.a, mixed); b = at(plan.b, mixed); }
       if (b) { pa = (a[2] * 2 + a[3] + a[4] + a[5]) / 500; pb = (b[2] * 2 + b[3] + b[4] + b[5]) / 500; pale = 1; }

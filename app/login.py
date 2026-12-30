@@ -24,6 +24,7 @@ YEAR = 365 * 86400
 COOKIE = "dj"
 SHORTEST = 8
 _wrong: list[float] = []
+paint = str   # server.py puts the host's colour in
 
 
 def _path(name: str) -> str:
@@ -101,7 +102,7 @@ CHOOSE = f"""<p>Choose a password for this page. Whoever has it can skip and del
 
 def _page(note: str = "", status: int = 200) -> HTMLResponse:
     fields = SIGN_IN if token() else CHOOSE
-    return HTMLResponse(PAGE.replace("NOTE", html.escape(note)).replace("FIELDS", fields), status_code=status, headers={"Cache-Control": "no-store"})
+    return HTMLResponse(paint(PAGE).replace("NOTE", html.escape(note)).replace("FIELDS", fields), status_code=status, headers={"Cache-Control": "no-store"})
 
 
 def guard(app):

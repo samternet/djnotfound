@@ -19,7 +19,7 @@ import numpy as np
 from . import config, desk
 from . import genres as G
 from . import planner as P
-from . import prelisten
+from . import prefs, prelisten
 from .bands import Bands
 from .library import Library
 from .mixer import SR, DeckDSP, Mixer, Play, Segment, has_rubberband
@@ -1176,6 +1176,6 @@ class DJ:
                 "party": self.party.view(),
                 "transition": transition, "history": hist,
                 "settings": {"mode": self.mode, "pool": self.pool_spec, "beat_only": self.beat_only, "length": self.length},
-                "library": self.lib.stats(), "loading": self.lib.loading(), "message": self.message,
+                "hue": prefs.load(self.lib)["colour"], "library": self.lib.stats(), "loading": self.lib.loading(), "message": self.message,
                 "set_tracks": self.set_tracks, "rubberband": has_rubberband(),
             }

@@ -25,6 +25,7 @@ FIELDS = {"enter": ("code", "key"), "state": (), "search": ("q", "genre", "start
           "hype": ("id",), "throw": ("what",), "guess": ("id", "pick"), "shake": ("id",)}
 FONTS = {f for f in os.listdir(os.path.join(WEB, "fonts")) if f.endswith(".woff2")}
 BODY_MAX = 2048
+HEX = re.compile(r"#[0-9a-f]{6}")
 GUEST = re.compile(r"[A-Za-z0-9_-]{22}")
 DAY = 24 * 3600
 HEADERS = {
@@ -85,11 +86,30 @@ async def ask(op: str, body: dict) -> JSONResponse:
         return no(503, "The DJ isn't answering. It may be restarting, try again in a minute.")
 
 
+hues = {"at": -9.0, "map": {}, "js": "window.hue=function(h){return h};window.tone=function(h){return[1,3,5].map(function(i){return parseInt(h.substr(i,2),16)/255})};window.repaint=function(p){if(p)location.reload()};"}
+
+
+async def paint(name: str) -> str:
+    """A file of the page in the host's colour. Without an answer from the DJ it keeps the last one."""
+    if time.monotonic() - hues["at"] > 2:
+        hues["at"] = time.monotonic()
+        try:
+            r = await client.post("/guest/colours", content="{}", timeout=2)
+            if r.status_code == 200 and "js" in r.json():
+                hues.update(r.json())
+        except (httpx.HTTPError, ValueError):
+            pass
+    if name == "colours.js":
+        return hues["js"]
+    with open(os.path.join(WEB, name), encoding="utf-8") as f:
+        return HEX.sub(lambda m: hues["map"].get(m[0], m[0]), f.read())
+
+
 async def page(request: Request):
     """The guests' page, and the TV's (/tv). A TV has a cookie of its own: it is no guest, and it can only look and play the stream."""
     tv = request.url.path == "/tv"
     kind = "tv" if tv else "guest"
-    r = FileResponse(os.path.join(WEB, "tv.html" if tv else "index.html"))
+    r = Response(await paint("tv.html" if tv else "index.html"), media_type="text/html")
     if not GUEST.fullmatch(request.cookies.get(kind, "")):
         r.set_cookie(kind, secrets.token_urlsafe(16), max_age=DAY, httponly=True, samesite="lax",
                      secure=request.headers.get("x-forwarded-proto") == "https")
@@ -157,6 +177,8 @@ async def sound(request: Request):
 
 def static(name: str, kind: str):
     async def f(request: Request):
+        if name.endswith(".css") or name == "colours.js":
+            return Response(await paint(name), media_type=kind)
         return FileResponse(os.path.join(WEB, name), media_type=kind)
     return f
 
@@ -172,7 +194,7 @@ async def health(request: Request):
 
 app = Starlette(routes=[
     Route("/", page), Route("/tv", page), Route("/tv/sound", sound), Route("/tv.js", static("tv.js", "text/javascript")), Route("/tv.css", static("tv.css", "text/css")), Route("/orb.js", static("orb.js", "text/javascript")),
-    Route("/app.js", static("app.js", "text/javascript")),
+    Route("/colours.js", static("colours.js", "text/javascript")), Route("/app.js", static("app.js", "text/javascript")),
     Route("/style.css", static("style.css", "text/css")), Route("/healthz", health), Route("/fonts/{name}", font),
     Route("/api/{op}", api, methods=["POST"]),
 ])

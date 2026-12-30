@@ -15,7 +15,7 @@ x-common: &common
       max-file: "3"
 
 services:
-  # The DJ and its page. It can delete songs, and has no login unless you set DJ_PASSWORD: never put its port on the internet.
+  # The DJ and its page. It can delete songs. Whoever opens it first chooses its password: never put its port on the internet.
   dj-not-found:
     container_name: dj-not-found
     <<: *common

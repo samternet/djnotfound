@@ -45,11 +45,11 @@ You need [Docker](https://www.docker.com/products/docker-desktop/) and a folder 
    docker compose up -d
    ```
 
-4. Open <http://localhost:9150> and start the set.
+4. Open <http://localhost:9150>, choose a password and start the set.
 
 You can play after the first few songs are studied. A library of 3,000 songs takes about 1 to 2 hours, and the mixes get more varied as it goes.
 
-> **The DJ page has no login unless you give it a password.** Anyone on your Wi-Fi can open it and delete songs. Never put port 9150 on the internet. Guests use a page of their own.
+> **Open the page yourself first.** It asks you to choose a password, because whoever has it can delete songs. Never put port 9150 on the internet. Guests use a page of their own, without this password.
 
 The **[installation guide](install/README.md)** covers the rest: phones, the TV, passwords, guests from outside your home, updates and what to do when something goes wrong.
 

@@ -20,13 +20,13 @@ How to set it up, step by step. What it is and what it looks like: see the [fron
    docker compose up -d
    ```
 
-5. Open <http://localhost:9150> and press play.
+5. Open <http://localhost:9150>, choose a password for the DJ page and press play.
 
 The first start downloads the app, about 350 MB. Then the DJ studies your songs, about 1 to 2 hours for 3,000 songs. You can press play after the first few; the mixes get more varied as more songs are ready.
 
 > **Two things to know**
 >
-> - The DJ page has **no login** unless you give it a password (see below). Anyone on your Wi-Fi can open it and delete songs. Never put port 9150 on the internet.
+> - **Choose the password right after the first start.** Whoever opens the DJ page first chooses it, and whoever has it can delete songs. Each browser asks for it once. Even with a password, never put port 9150 on the internet.
 > - A song you delete on the page moves to a folder named `.dj-trash` inside your music folder. Nothing is erased until you empty it yourself.
 
 ## Listen on your phone
@@ -60,8 +60,6 @@ If you have an **RTX 50** card, also set `RTX50=yes`.
 3. In `.env`, set `TUNNEL_TOKEN` to the token and `PARTY_URL` to `https://party.example.com`, and add `public` to `COMPOSE_PROFILES`.
 
 Only the guests' page is on the internet then, and it shows nothing without your party code.
-
-**A password for the DJ page.** Set `DJ_PASSWORD` in `.env`. Every browser asks for it once.
 
 ## Set up a VPN
 
@@ -108,6 +106,7 @@ If YouTube refuses a download, the built-in VPN changes its server and tries aga
 | Start again | `docker compose up -d` |
 | See what it is doing | `docker compose logs -f dj-not-found` |
 | Update | `docker compose pull`, then `docker compose up -d` |
+| Choose a new password | `docker compose exec dj-not-found rm /data/login.json`, then open the DJ page |
 | Switch an extra off | `docker compose down`, change `.env`, then `docker compose up -d` |
 
 With a new version, also replace `compose.yaml` with the new one, and add `--remove-orphans` to `docker compose up -d`. Your `.env` stays as it is.
@@ -120,6 +119,7 @@ Your settings, ratings and song analysis are kept when you stop or update. `dock
 - **"bind source path does not exist"**: the folder in `MUSIC_FOLDER` isn't there. Check the spelling and the forward slashes.
 - **"port is already allocated"**: another program uses the port. Change `DJ_PORT` or `GUEST_PORT` in `.env`.
 - **No songs appear**: check `docker compose logs dj-not-found`. On Linux, the music folder must be readable for user 1000, and writable if you want to delete songs from the page.
+- **You forgot the password**: see "Choose a new password" above. If `DJ_PASSWORD` is set in `.env`, that one counts.
 - **Test VPN says it isn't running**: look at `docker compose logs vpn`. Usually a detail in `vpn.env` is missing or wrong.
 - **"could not select device driver nvidia"**: stem mixes are on, but Docker can't see an NVIDIA card. Update the NVIDIA driver, or take `stems` out of `COMPOSE_PROFILES`. On Linux, install the NVIDIA Container Toolkit.
 - **Linux and `STEMS_FOLDER`**: create the folder first and give it to user 1000 (`sudo chown 1000:1000 the-folder`).

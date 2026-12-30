@@ -260,7 +260,7 @@ async def settings_page(request: Request):
     name = _jingle()
     vpn = await asyncio.to_thread(lib.imports.vpn) if config.IMPORTS_ENABLED else {}
     return JSONResponse({"ok": True, **prefs.load(lib), "jingle": await asyncio.to_thread(lib.title_of, name) if name else None,
-                         "imports": config.IMPORTS_ENABLED, "vpn_kind": vpn.get("kind"), "login": bool(config.DJ_PASSWORD)})
+                         "imports": config.IMPORTS_ENABLED, "vpn_kind": vpn.get("kind")})
 
 
 async def vpn_test(request: Request):

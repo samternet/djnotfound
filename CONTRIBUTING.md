@@ -32,11 +32,12 @@ docker compose up -d
 
 ## Test
 
-These need no music of your own. The first two run where the packages from `requirements.txt` are installed. The last one needs Docker, builds nothing, and uses the images you have.
+These need no music of your own. The first three run where the packages from `requirements.txt` are installed (`login_test` also needs `httpx`). The last one needs Docker, builds nothing, and uses the images you have.
 
 ```
 python -m tests.jokes_test
 python -m tests.fun_test
+python -m tests.login_test
 tests/smoke.sh
 ```
 

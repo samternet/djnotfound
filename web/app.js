@@ -758,7 +758,10 @@ function connect() {
   es = new EventSource(`/api/events?cid=${cid}`);
   es.onopen = () => { sentOff = 0; sentAt = 0; };  // server forgets the offset when the stream drops
   es.onmessage = (e) => render(JSON.parse(e.data));
-  es.onerror = () => { es.close(); esRetry = setTimeout(connect, 3000); };
+  es.onerror = async () => {
+    es.close(); esRetry = setTimeout(connect, 3000);
+    if ((await fetch("/api/state").catch(() => ({}))).status === 401) location.reload();  // the password has changed
+  };
 }
 // back from the lock screen / another app: the live updates and the stream may both have gone stale
 document.addEventListener("visibilitychange", () => {

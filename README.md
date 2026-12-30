@@ -62,7 +62,7 @@ All of these are off until you switch them on in `.env`.
 | Extra | What it adds | What it needs |
 | --- | --- | --- |
 | `stems` | Splits songs into drums, bass, vocals and the rest, for smoother and more creative mixes. Sorts songs into genres by listening. | An NVIDIA card with at least 4 GB, on Windows or Linux. Meant for home use, see [the licence](#licence). |
-| `youtube` | Plays a pasted YouTube link and deletes the file afterwards | Downloading is against YouTube's terms, so that is your call |
+| `youtube` | Plays a pasted YouTube link and deletes the file afterwards | - |
 | `vpn` | Sends the YouTube downloads, and nothing else, through a VPN | An account with a VPN provider |
 | `public` | Lets guests join from anywhere | A free Cloudflare account and a web address of your own |
 

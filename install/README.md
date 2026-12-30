@@ -69,7 +69,7 @@ You can skip this. Without a VPN, YouTube downloads use your normal connection. 
 
 The app comes with a VPN program called gluetun. You bring the account.
 
-1. Get an account with a VPN provider [from this list](https://github.com/qdm12/gluetun-wiki/tree/main/setup/providers). Click your provider there: the page shows which details it needs.
+1. Get an account with a VPN provider [from this list](https://github.com/qdm12/gluetun-wiki/tree/v3.41/setup/providers). Click your provider there: the page shows which details it needs.
 2. In the folder with `compose.yaml`, make a copy of `vpn.env.example` and name the copy `vpn.env`.
 3. Sign in on your provider's website and find those details. For most providers this is a WireGuard key, on a page named "WireGuard" or "Manual setup". Some use a username and password for OpenVPN, which are often not the ones you sign in with.
 4. Open `vpn.env` in a text editor and fill them in. For Mullvad it looks like this:

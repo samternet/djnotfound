@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#22090d">
+<title>DJ Not Found: request a song</title>
+<link rel="preload" href="/fonts/condensed-700-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<svg hidden>
+  <symbol id="i-logo" viewBox="0 0 24 24"><path d="M4.5 14.5V12a7.5 7.5 0 0115 0v2.5M4.5 14.5H7V20H5.5a1 1 0 01-1-1zM19.5 14.5H17V20h1.5a1 1 0 001-1z"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-find" viewBox="0 0 24 24"><path d="M11 4a7 7 0 100 14 7 7 0 000-14zM16.2 16.2L21 21"/></symbol>
+  <symbol id="i-now" viewBox="0 0 24 24"><path d="M5 19v-6M10 19V5M15 19v-9M20 19v-4"/></symbol>
+  <symbol id="i-line" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></symbol>
+  <symbol id="i-top" viewBox="0 0 24 24"><path d="M8 4h8v6a4 4 0 01-8 0zM8 5.500H4.500V7A3.500 3.500 0 008 10.500M16 5.500h3.500V7a3.500 3.500 0 01-3.500 3.500M12 14v5M8 19.500h8"/></symbol>
+  <symbol id="i-fire" viewBox="0 0 24 24"><path d="M12.5 2c.6 3.6-1.2 5.3-2.900 7.3-.5-.9-.8-1.6-.8-2.7C6.300 8.700 4.800 11.400 4.800 14.300a7.200 7.200 0 0014.400 0c0-5-3.9-7.6-6.7-12.3z"/></symbol>
+  <symbol id="i-fun" viewBox="0 0 24 24"><path d="M12 3a9 9 0 100 18 9 9 0 000-18zM8 14c1 1.700 2.400 2.500 4 2.500s3-.8 4-2.500M9 9.500v.01M15 9.500v.01"/></symbol>
+  <symbol id="i-hype" viewBox="0 0 24 24"><path d="M13 2.500L5 13.500h6l-1 8 8-11h-6z"/></symbol>
+</svg>
+<p id="note" role="status" hidden></p>
+
+<div id="view">
+<main id="closed" class="screen low" hidden><h1 class="big">No party right now</h1><p id="why" class="dim"></p></main>
+
+<main id="recap" class="screen" hidden>
+  <h1>DJ still not found. Great night, though. Here's your card.</h1>
+  <canvas id="card" width="1080" height="1920" role="img"></canvas>
+  <button id="share" class="main tall"></button>
+</main>
+
+<main id="gate" class="screen low" hidden>
+  <p class="brand"><svg class="logo" aria-hidden="true"><use href="#i-logo"/></svg>DJ Not Found</p>
+  <h1 class="big">You pick.<br>Nobody mixes.</h1>
+  <p class="dim">Scan the QR code at the party, or ask the admin for the 6-digit code.</p>
+  <form id="enter" autocomplete="off">
+    <label for="code">Party code</label>
+    <input id="code" inputmode="numeric" enterkeyhint="go" maxlength="7" placeholder="••••••" aria-describedby="code-bad">
+    <p id="code-bad" class="bad" role="alert" hidden></p>
+    <button class="main">Get in</button>
+  </form>
+  <a class="credit" href="https://github.com/samternet" target="_blank" rel="noopener noreferrer">Made by samternet</a>
+</main>
+
+<main id="who" class="screen low" hidden>
+  <p class="brand"><svg class="logo" aria-hidden="true"><use href="#i-logo"/></svg>DJ Not Found</p>
+  <h1 class="big">Who's here?</h1>
+  <p class="dim">Everyone at the party sees this name, next to your songs and on the TV. Only the admin can change it later.</p>
+  <form>
+    <label for="name">Your name</label>
+    <input id="name" maxlength="24" autocomplete="nickname" autocapitalize="words" enterkeyhint="go" required placeholder="First name or nickname">
+    <p class="bad" role="alert" hidden></p>
+    <button class="main">Join the party</button>
+  </form>
+</main>
+
+<main id="job" class="screen low" hidden>
+  <p class="eyebrow">Quick job interview</p>
+  <div id="job-ask">
+    <h1 class="big">Can you DJ?</h1>
+    <button class="main">Yes</button><button class="main">No</button><button class="main">I have a laptop</button>
+  </div>
+  <div id="job-no" hidden>
+    <h1 class="big" tabindex="-1">You're over&shy;qualified. Rejected.</h1>
+    <p>We did find something else for you. Tonight you are</p>
+    <p id="job-t"></p>
+    <button id="job-ok" class="main">Pick a song instead</button>
+  </div>
+</main>
+
+<main id="home" class="screen" hidden>
+  <canvas id="orb" aria-hidden="true" hidden></canvas>
+  <div id="grab" aria-hidden="true" hidden></div>
+  <a id="best" href="#top" hidden><small>DJ of the night</small><b id="best-t"></b><svg aria-hidden="true"><use href="#i-next"/></svg></a>
+  <div id="now">
+    <p class="eyebrow">Now Playing</p>
+    <h1 id="now-t" class="big"></h1>
+    <p id="now-a"></p>
+    <p id="now-by" class="dim"></p>
+    <div id="acts">
+      <button id="fire" aria-pressed="false" hidden><svg class="flame" aria-hidden="true"><use href="#i-fire"/></svg><span id="fire-t"></span></button>
+      <b id="fires" hidden></b>
+      <button id="ask-skip" class="link" hidden>Vote to skip</button>
+    </div>
+    <div id="vote" hidden>
+      <div class="split"><b>Report this song?</b><b id="vote-s"></b></div>
+      <div class="track"><div id="vote-bar"></div></div>
+      <div class="split"><span id="vote-t"></span><button id="yes">Yes, skip</button><b id="voted">You voted</b></div>
+    </div>
+    <p id="vote-end" role="status" hidden><span id="end-t"></span> <span id="end-s" aria-hidden="true"></span></p>
+  </div>
+  <div id="eq" aria-hidden="true" hidden></div>
+  <p id="closed-for" class="card" hidden></p>
+  <a id="peek" href="#next"><span><small id="peek-by"></small><b id="peek-t"></b></span><span id="peek-n"></span><svg aria-hidden="true"><use href="#i-next"/></svg></a>
+  <a id="to-add" class="main tall" href="#add">Add a song</a>
+  <a id="to-fun" class="soft" href="#fun">Throw something at the TV</a>
+</main>
+
+<main id="add" class="screen" hidden>
+  <header>
+    <div class="head"><button class="round back" aria-label="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h1>Add a song</h1></div>
+    <form id="find" role="search" autocomplete="off">
+      <svg aria-hidden="true"><use href="#i-find"/></svg>
+      <input id="q" aria-label="Song, artist or YouTube link" enterkeyhint="search" maxlength="300" placeholder="Song, artist or YouTube link">
+      <button id="clear" type="button" aria-label="Clear search" hidden><svg aria-hidden="true"><use href="#i-x"/></svg></button>
+    </form>
+  </header>
+  <a class="votebar" href="#" hidden></a>
+  <div id="full" class="card" hidden><b>Your songs are in line</b><p class="dim">You can add another when one has played.</p></div>
+  <div id="link" class="card" hidden><b>That's a YouTube link</b><p class="dim">The DJ fetches the song and puts it in line. It can take a minute.</p><button id="add-link" class="main">Add this song</button></div>
+  <div id="lib">
+    <div id="genres" role="group" aria-label="Genre"></div>
+    <p id="found" class="dim" role="status"></p>
+    <ul id="hits" class="list"></ul>
+    <button id="page" class="soft" hidden>Show more songs</button>
+  </div>
+</main>
+
+<main id="next" class="screen" hidden>
+  <header><div class="head"><button class="round back" aria-label="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h1>Up next</h1></div></header>
+  <a class="votebar" href="#" hidden></a>
+  <ol id="line" class="list"></ol>
+  <p id="more" class="dim" hidden></p>
+  <p id="empty" class="dim" hidden>Nothing in line yet. Your song can be the first.</p>
+  <div id="me" class="split dim" hidden><span id="me-t"></span><button id="change" class="link">Change name</button></div>
+  <section id="done-box" hidden><h2>Your earlier songs</h2><ul id="done" class="list"></ul></section>
+  <button id="how" class="link">How it works</button>
+  <a class="credit" href="https://github.com/samternet" target="_blank" rel="noopener noreferrer">Made by samternet</a>
+  <footer><a class="main" href="#add">Add a song</a></footer>
+</main>
+
+<main id="fun" class="screen" hidden>
+  <header><div class="head"><button class="round back" aria-label="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h1>While you wait</h1></div></header>
+  <a class="votebar" href="#" hidden></a>
+  <section class="card"><b>Throw things at the TV</b><p id="throw-t" class="dim"></p><div id="things"></div></section>
+  <section id="riddle" class="card" hidden><b>Guess the mystery song</b><p id="riddle-t" class="dim"></p><button id="riddle-go" class="soft">Guess</button></section>
+  <section class="card"><b>Where's the DJ?</b><p id="excuse" class="dim" role="status">Good question. Ask as often as you like.</p><button id="where" class="soft">Ask</button></section>
+  <section class="card"><b>Shake for the drop</b><p id="shake-t" class="dim">Now and then your phone says "Shake it" just before a drop. The more people shake, the bigger the burst on the TV. Tapping works too.</p><button id="shake-on" class="soft" hidden>Turn on shaking</button></section>
+</main>
+
+<main id="top" class="screen" hidden>
+  <header><div class="head"><button class="round back" aria-label="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button><h1>DJ of the night</h1></div></header>
+  <a class="votebar" href="#" hidden></a>
+  <ol id="stars"></ol>
+  <p id="top-me"></p>
+  <p class="dim">The closest thing we have to a DJ. Your songs earn 1 point for every fire, and so does guessing the mystery song right. A song that gets voted off costs 3. The points end with the party.</p>
+  <footer><a class="main" href="#add">Add a song</a></footer>
+</main>
+
+</div>
+<div id="votetab" hidden><span><b>Report this song?</b><small id="votetab-t"></small></span><button id="yes2" class="go">Yes, skip</button></div>
+<nav id="tabs" aria-label="Pages" hidden>
+  <button data-tab="home"><svg aria-hidden="true"><use href="#i-now"/></svg>Playing</button>
+  <button data-tab="add"><svg aria-hidden="true"><use href="#i-plus"/></svg>Add song</button>
+  <button data-tab="next"><svg aria-hidden="true"><use href="#i-line"/></svg>Up next</button>
+  <button data-tab="fun"><svg aria-hidden="true"><use href="#i-fun"/></svg>Fun</button>
+  <button data-tab="top"><svg aria-hidden="true"><use href="#i-top"/></svg>Top DJs</button>
+</nav>
+
+<div id="tip" role="region" aria-label="Tutorial" hidden>
+  <div role="status"><b id="tip-h"></b><p id="tip-t"></p></div>
+  <div class="split"><button id="tip-skip" class="link">Skip tutorial</button><button id="tip-ok" class="go"></button></div>
+  <i id="tip-a" aria-hidden="true"></i>
+</div>
+
+<dialog id="yours" tabindex="-1" aria-labelledby="yours-h">
+  <button type="button" class="round shut" aria-label="Close"><svg aria-hidden="true"><use href="#i-x"/></svg><svg id="ring" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="28" pathLength="1"/></svg></button>
+  <p id="yours-n"></p>
+  <h2 id="yours-h" class="big">This is your song. Go dance.</h2>
+  <p id="yours-t"></p>
+</dialog>
+<dialog id="ticket" tabindex="-1" aria-labelledby="ti-h">
+  <div class="stub"><b>DJ Not Found</b><span>Admit one song</span></div>
+  <div class="paper">
+    <p class="split"><span id="ti-who"></span><span id="ti-n" class="n"></span></p>
+    <h2 id="ti-h"></h2>
+    <p id="ti-a"></p>
+    <p id="ti-r"></p>
+    <button type="button">Fair enough</button>
+  </div>
+</dialog>
+<dialog id="guess" tabindex="-1" aria-labelledby="gu-h">
+  <div class="split"><h2 id="gu-h">Guess the mystery song</h2><button type="button" class="round shut" aria-label="Close"><svg aria-hidden="true"><use href="#i-x"/></svg></button></div>
+  <p>The DJ has it planned and won't tell. You get one guess. A right one is a point.</p>
+  <div id="picks"></div>
+</dialog>
+<button id="shake" type="button" hidden><b id="shake-h" class="big"></b><span id="shake-n" class="n"></span><span id="shake-p"></span></button>
+<dialog id="rename" tabindex="-1" aria-labelledby="re-h">
+  <form>
+    <div class="split"><h2 id="re-h">Change your name</h2><button type="button" class="round shut" aria-label="Close"><svg aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <label for="newname">New name</label>
+    <input id="newname" maxlength="24" autocomplete="off" required>
+    <p class="bad" role="alert" hidden></p>
+    <button class="main">Ask the admin</button>
+    <p class="dim">It changes when the admin says yes.</p>
+  </form>
+</dialog>
+<script src="/app.js"></script>
+</body>
+</html>

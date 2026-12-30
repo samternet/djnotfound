@@ -1,0 +1,16 @@
+# Builds the images from this code instead of downloading them. From the repository's main folder:
+#   docker compose -f install/compose.yaml -f compose.build.yaml up -d --build
+services:
+  dj-not-found:
+    build: ..
+  party-requests:
+    build: ../requests
+  party-screen:
+    build: ../requests
+  yt-importer:
+    build: ../importer
+  vocal-splitter:
+    build:
+      context: ../stems
+      args:
+        TORCH_CUDA: ${RTX50:+cu130}

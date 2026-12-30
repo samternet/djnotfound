@@ -1,0 +1,218 @@
+# Your settings go in .env (copy .env.example), not in this file.
+name: djnotfound
+
+x-common: &common
+  read_only: true
+  tmpfs:
+    - /tmp
+  security_opt:
+    - no-new-privileges:true
+  restart: unless-stopped
+  logging:  # capped, so the logs can never pile up
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  # The DJ and its page. It can delete songs, and has no login unless you set DJ_PASSWORD: never put its port on the internet.
+  dj-not-found:
+    container_name: dj-not-found
+    <<: *common
+    image: ghcr.io/samternet/djnotfound:${VERSION:-latest}
+    cpu_shares: 2048  # first call on the CPU: the live mix must never wait
+    ports:
+      - "${DJ_PORT:-9150}:9150"
+    environment:
+      TZ: ${TZ:-Etc/UTC}
+      ANALYSIS_WORKERS: "2"     # songs analysed at the same time, about one CPU core each
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      RESCAN_HOURS: "6"         # look for new songs this often
+      MP3_BITRATE: "320k"       # quality of the stream
+      IDLE_STOP_S: "60"         # stop mixing this long after the last listener leaves
+      STEMS_DIR: /stems
+      IMPORTS_DIR: /imports
+      EXTRAS: ${COMPOSE_PROFILES:-}
+      DJ_PASSWORD: ${DJ_PASSWORD:-}
+      PARTY_URL: ${PARTY_URL:-http://localhost:${GUEST_PORT:-9160}}
+      PARTY_HOST: dj-party
+      HOME_PORT: ${GUEST_PORT:-9160}
+    networks:
+      default:
+      party:
+        aliases: [dj-party]
+    volumes:
+      # Writable, because songs you delete on the page move to .dj-trash in this folder
+      - type: bind
+        source: ${MUSIC_FOLDER:?Copy .env.example to .env and set MUSIC_FOLDER to your music folder}
+        target: /music
+      - data:/data
+      - ${STEMS_FOLDER:-stems}:/stems
+      - imports:/imports
+    deploy:
+      resources:
+        limits:
+          memory: 4g
+
+  # Downloads the audio of a pasted YouTube link. Only runs with youtube in COMPOSE_PROFILES.
+  yt-importer:
+    container_name: yt-importer
+    <<: *common
+    image: ghcr.io/samternet/djnotfound-youtube:${VERSION:-latest}
+    profiles: [youtube]
+    cpu_shares: 256
+    environment:
+      TZ: ${TZ:-Etc/UTC}
+      IMPORTS_MAX_S: "600"  # longest video, in seconds
+      EXTRAS: ${COMPOSE_PROFILES:-}
+      VPN_PROXY: ${VPN_PROXY:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"  # a VPN proxy on this computer
+    networks: [default, vpn]
+    volumes:
+      - imports:/imports
+      - ytdlp:/ytdlp        # newer yt-dlp versions, fetched when YouTube changed something
+    deploy:
+      resources:
+        limits:
+          memory: 768m
+
+  # A VPN for the YouTube downloads and nothing else. Only runs with vpn in COMPOSE_PROFILES. Its settings, with your
+  # key, are in vpn.env, which no other part can see.
+  vpn:
+    container_name: yt-vpn
+    image: qmcgaw/gluetun:v3.41.4
+    profiles: [vpn]
+    cap_add: [NET_ADMIN]
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    env_file:
+      - path: vpn.env
+        required: false
+    environment:
+      TZ: ${TZ:-Etc/UTC}
+      HTTPPROXY: "on"
+      HTTP_CONTROL_SERVER_LOG: "off"
+      HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE: '{"auth":"none"}'  # only the downloader shares this network: it asks for another server
+    volumes:
+      - vpn:/gluetun
+    networks: [vpn]
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+
+  # The guests' request page and the TV screen. It can only reach the DJ's guest functions.
+  party-requests:
+    container_name: party-requests
+    <<: *common
+    image: ghcr.io/samternet/djnotfound-guests:${VERSION:-latest}
+    cpu_shares: 256
+    networks:
+      party:
+        aliases: [requests]
+    cap_drop: [ALL]
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+
+  # Passes the guests' port on to the request page
+  party-screen:
+    container_name: party-screen
+    <<: *common
+    image: ghcr.io/samternet/djnotfound-guests:${VERSION:-latest}
+    command: ["python", "door.py"]
+    healthcheck:
+      disable: true
+    ports:
+      - "${GUEST_PORT:-9160}:9160"
+    networks: [party, edge]
+    cap_drop: [ALL]
+    deploy:
+      resources:
+        limits:
+          memory: 64m
+    depends_on:
+      - party-requests
+
+  # Puts the guests' page, and only that, on the internet through your own Cloudflare tunnel. Only runs with public in COMPOSE_PROFILES.
+  party-link:
+    container_name: party-link
+    <<: *common
+    image: cloudflare/cloudflared:2026.12.2
+    profiles: [public]
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    networks: [party, edge]
+    cap_drop: [ALL]
+    deploy:
+      resources:
+        limits:
+          memory: 128m
+
+  # Stem mixes and genre listening, on an NVIDIA card. Only runs with stems in COMPOSE_PROFILES.
+  vocal-splitter:
+    container_name: vocal-splitter
+    image: ghcr.io/samternet/djnotfound-stems:${VERSION:-latest}${RTX50:+-rtx50}
+    profiles: [stems]
+    cpu_shares: 256  # yields the CPU to the live mix
+    environment:
+      TZ: ${TZ:-Etc/UTC}
+      STEMS_GENRES: "all"
+      STEMS_DEVICE: "auto"
+      STEMS_MIN_FREE_GB: "3.0"               # waits until this much video memory is free
+      STEMS_PAUSE_WHILE_LISTENING: "1"       # pauses while someone listens, so the mix never stutters
+      STEMS_IMPORTS_WHILE_LISTENING: "1"     # except for a YouTube song that is waiting
+      STEMS_DIR: /stems
+    volumes:
+      - type: bind
+        source: ${MUSIC_FOLDER:?Copy .env.example to .env and set MUSIC_FOLDER to your music folder}
+        target: /music
+        read_only: true
+      - data:/data
+      - ${STEMS_FOLDER:-stems}:/stems
+      - models:/models        # the AI models, downloaded at the first start
+      - imports:/imports
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: 8g
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    depends_on:
+      - dj-not-found
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  edge:
+  vpn:  # the downloader and the VPN
+  party:
+    internal: true  # the request page can't reach your computer, your network or the internet
+
+volumes:
+  data:
+  stems:
+  models:
+  imports:
+  ytdlp:
+  vpn:

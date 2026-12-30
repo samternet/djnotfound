@@ -1,0 +1,3 @@
+# The same line endings everywhere: the images run Linux
+* text=auto eol=lf
+*.woff2 binary

@@ -1,0 +1,40 @@
+# Generated output and local copies of the DJ's data
+_report/
+_renders/
+backup-*/
+logs/
+data/
+
+# Deploy payloads
+*.tgz
+*.b64
+
+# Audio
+*.mp3
+*.wav
+*.flac
+*.m4a
+*.opus
+*.ogg
+*.aac
+
+# Databases, caches, stem/analysis arrays
+*.db
+*.db-wal
+*.db-shm
+*.pkl
+*.npy
+
+# Python
+__pycache__/
+*.pyc
+
+# Secrets and machine-local settings
+.env
+.env.*
+!.env.example
+vpn.env
+
+# This computer's own additions to install/
+install/compose.override.yaml
+install/private/

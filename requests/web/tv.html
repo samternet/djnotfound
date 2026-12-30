@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DJ Not Found</title>
+<link rel="stylesheet" href="/tv.css">
+</head>
+<body>
+<div id="stage">
+  <canvas id="orb" aria-hidden="true" hidden></canvas>
+  <section id="msg">
+    <p id="m-top" class="hot"></p>
+    <h1 id="m-big"></h1>
+    <div id="m-aw" hidden></div>
+    <p id="m-text"></p>
+    <p id="m-low" class="dim"></p>
+  </section>
+  <section id="party" hidden>
+    <div id="left">
+      <div id="bar"><p id="lead" class="hot"></p><button id="play" type="button"><svg viewBox="0 0 20 20" aria-hidden="true"><path id="play-d"/></svg><span id="play-t">Play here</span></button><button id="view" type="button">3D view</button><button id="full" type="button">Full screen</button></div>
+      <div id="now">
+        <h1 id="title"></h1>
+        <p id="artist"></p>
+        <p id="by"><span id="who"></span><svg id="flame" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.6 2c.6 3.400-1.200 5-2.700 6.900C8.200 11 6 13 6 16a6 6 0 0012 0c0-2.600-1.300-4.400-2.300-5.700-.3 1.400-1 2.200-1.900 2.700C14.500 9 14.700 5 12.600 2z"/></svg><span id="fires"></span></p>
+      </div>
+      <div id="song" hidden>
+        <p id="sg-top"><span id="lamps"><i></i><i></i><i></i><i></i></span><b id="sg-bpm"></b><b id="sg-key"></b><span id="sg-part"></span></p>
+        <div id="map"><canvas aria-hidden="true"></canvas></div>
+        <p id="sg-mix"></p>
+      </div>
+      <div id="desk" hidden>
+        <h1 id="mx-name"></h1>
+        <p id="mx-say"></p>
+        <p id="mx-desc" class="dim"></p>
+        <p id="mx-in" class="hot"></p>
+        <div id="mx-line"><i></i><u></u></div>
+        <div id="da" class="deck"><span class="n">A</span><b class="t"></b><div><p><b class="bpm"></b><b class="key"></b></p><p class="fx hot"></p></div></div>
+        <div id="beats"><canvas aria-hidden="true"></canvas></div>
+        <div id="db" class="deck"><span class="n">B</span><b class="t"></b><div><p><b class="bpm"></b><b class="key"></b></p><p class="fx hot"></p></div></div>
+        <div id="fader"><span class="n">A</span><div><i></i></div><span class="n">B</span></div>
+        <div id="rows"></div>
+      </div>
+      <div id="eq" aria-hidden="true"></div>
+      <div id="queue"><h2>Up next</h2><div id="next"></div></div>
+    </div>
+    <div id="log" aria-hidden="true"></div>
+    <div id="right">
+      <div id="card"><svg id="qr" role="img" aria-label="QR code for guests" shape-rendering="crispEdges"><path id="qr-d"/></svg><p><b>Scan to queue your song</b><span id="wifi" hidden>Join the Wi-Fi here first</span></p></div>
+      <div id="stars"><h2>DJ of the night</h2><div id="top"></div></div>
+    </div>
+  </section>
+</div>
+<div id="joke" aria-hidden="true" hidden><p id="joke-t"></p></div>
+<canvas id="fx" aria-hidden="true" hidden></canvas>
+<audio id="audio" preload="none"></audio>
+<p id="lost" hidden>No connection to the DJ. Trying again.</p>
+<script src="/tv.js"></script>
+</body>
+</html>

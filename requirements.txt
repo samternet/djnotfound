@@ -1,0 +1,5 @@
+numpy>=1.26,<3
+scipy>=1.11,<2
+starlette>=0.37,<2
+uvicorn>=0.29,<1
+segno>=1.6,<2

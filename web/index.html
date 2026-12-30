@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#22090d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>DJ Not Found</title>
+<link rel="preload" href="/static/fonts/condensed-700-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body data-tab="decks">
+<svg hidden>
+  <symbol id="i-logo" viewBox="0 0 24 24"><path d="M4.5 14.5V12a7.5 7.5 0 0115 0v2.5M4.5 14.5H7V20H5.5a1 1 0 01-1-1zM19.5 14.5H17V20h1.5a1 1 0 001-1z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><path d="M7 7h10v10H7z"/></symbol>
+  <symbol id="i-skip" viewBox="0 0 24 24"><path d="M5 5l8 7-8 7zM18 5v14"/></symbol>
+  <symbol id="i-set" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9M16 4.5v5M8 14.5v5"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 24 24"><path stroke-width="3.4" d="M5 12h.01M12 12h.01M19 12h.01"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-find" viewBox="0 0 24 24"><path d="M11 4a7 7 0 100 14 7 7 0 000-14zM16.2 16.2L21 21"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
+  <symbol id="i-again" viewBox="0 0 24 24"><path d="M19 12a7 7 0 11-2-5l2 2M19 4v5h-5"/></symbol>
+  <symbol id="i-good" viewBox="0 0 24 24"><path d="M7 11v9H4v-9zM7 11l4-7c2 0 2.5 1.5 2 3l-.7 3H19c1.5 0 2 1 1.7 2.3l-1.5 6c-.3 1-1 1.7-2 1.7H7"/></symbol>
+  <symbol id="i-bad" viewBox="0 0 24 24"><path d="M17 13V4h3v9zM17 13l-4 7c-2 0-2.5-1.5-2-3l.7-3H5c-1.5 0-2-1-1.7-2.3l1.5-6C5.1 4.7 5.8 4 6.8 4H17"/></symbol>
+  <symbol id="i-decks" viewBox="0 0 24 24"><path d="M4 5h16v5H4zM4 14h16v5H4z"/></symbol>
+  <symbol id="i-songs" viewBox="0 0 24 24"><path d="M9 18V6l10-2v12M9 18a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0zM19 16a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z"/></symbol>
+  <symbol id="i-queue" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h9"/></symbol>
+  <symbol id="i-party" viewBox="0 0 24 24"><path d="M5 20v-1.5a4.5 4.5 0 014.5-4.5h1a4.5 4.5 0 014.5 4.5V20M10 10.5a3.2 3.2 0 100-6.4 3.2 3.2 0 000 6.4M16 4.5a3.2 3.2 0 010 5.7M17.5 14.3a4.5 4.5 0 012.5 4V20"/></symbol>
+  <symbol id="i-hist" viewBox="0 0 24 24"><path d="M12 7.5V12l3 2M12 3.5a8.5 8.5 0 100 17 8.5 8.5 0 000-17z"/></symbol>
+  <symbol id="i-map" viewBox="0 0 24 24"><path d="M3 14v-3M7 17V8M11 20V5M15 16V9M19 13v-2"/></symbol>
+  <symbol id="i-bin" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
+  <symbol id="i-hide" viewBox="0 0 24 24"><path d="M4 4l16 16M9.5 5.5A9 9 0 0121 12a13 13 0 01-2.5 3.3M6 7.5A13 13 0 003 12c3 5.5 8 7 12 5.5"/></symbol>
+  <symbol id="i-block" viewBox="0 0 24 24"><path d="M12 4a8 8 0 100 16 8 8 0 000-16zM6.5 6.5l11 11"/></symbol>
+</svg>
+
+<div id="boot" aria-live="polite">
+  <h1 class="n" id="boot-title">Looking for the DJ…</h1>
+  <div class="track"><b id="boot-fill" class="wait"></b></div>
+  <p class="dim" id="boot-sub">Connecting to the DJ</p>
+  <button id="boot-music" class="soft" hidden><svg><use href="#i-play"/></svg>Play the intro while you wait</button>
+  <p class="dim" id="boot-track" hidden></p>
+</div>
+<audio id="jingle" preload="none" playsinline></audio>
+<audio id="audio" preload="none"></audio>
+
+<header id="top">
+  <p><svg class="logo" aria-hidden="true"><use href="#i-logo"/></svg><b>DJ Not Found</b> <span id="status"></span></p>
+  <button id="to-set" class="soft" aria-label="Set settings"><svg><use href="#i-set"/></svg><span id="set-sum"></span></button>
+</header>
+
+<div id="transport">
+  <button id="power" class="soft" aria-label="Play or stop"><svg class="off"><use href="#i-play"/></svg><svg class="on"><use href="#i-stop"/></svg><span></span></button>
+  <button id="skip" class="main"><svg><use href="#i-skip"/></svg>Skip</button>
+  <button id="other" class="soft">Different next</button>
+</div>
+
+<main>
+  <section id="v-decks" aria-label="Decks">
+    <p id="msg" class="dim" hidden></p>
+    <div id="off"><h1 class="n" id="off-t">Ready to play</h1><p class="dim" id="off-s"></p><button id="go" class="main tall"><svg><use href="#i-play"/></svg>Start the set</button></div>
+    <div id="decks">
+      <section id="mixbox" aria-label="Next mix">
+        <button id="mix-open"><span class="split"><b id="mix-name"></b><b class="n" id="mix-count"></b></span>
+          <span class="xf"><span>A</span><i><u id="xf"></u></i><span>B</span></span></button>
+        <div id="mixinfo">
+          <p class="dim" id="mix-desc"></p>
+          <div><div class="track"><b id="mix-prog"></b><i id="mix-swap"></i></div><div class="marks dim"><span>Mix in</span><span>Swap</span><span>Out</span></div></div>
+          <div id="parts"><div class="split"><b>Deck A</b><b>Deck B</b></div></div>
+          <p class="split dim"><span id="mix-keys"></span><span id="mix-tempo"></span></p>
+        </div>
+      </section>
+    </div>
+    <div id="eq" aria-hidden="true"></div>
+  </section>
+
+  <section id="v-songs" class="view" aria-labelledby="h-songs">
+    <div class="split"><h2 class="n" id="h-songs">Songs</h2></div>
+    <label class="find"><svg><use href="#i-find"/></svg><input id="q" autocomplete="off" enterkeyhint="search" maxlength="2000" placeholder="Song, artist or YouTube link" aria-label="Song, artist or YouTube link"><button id="q-x" class="ghost" aria-label="Clear search" hidden><svg><use href="#i-x"/></svg></button></label>
+    <div id="yt" class="card" hidden><b id="yt-t"></b><p class="dim" id="yt-s"></p>
+      <button class="main" data-order="" id="yt-add">Add this song</button><button class="soft" data-order="random">Add in random order</button><button class="soft" data-order="one">Only this song</button></div>
+    <p class="dim" id="lib-count" role="status"></p>
+    <ol id="results" class="list"></ol>
+  </section>
+
+  <section id="v-queue" class="view" aria-labelledby="h-queue">
+    <div class="split"><h2 class="n" id="h-queue">Up next</h2><button id="q-edit" class="link">Change order</button></div>
+    <p class="dim" id="q-after"></p>
+    <ol id="line" class="list"></ol>
+    <button id="q-clear" class="link" hidden>Clear your songs</button>
+  </section>
+
+  <section id="side">
+    <div id="side-tabs"><button class="soft" data-side="party">Party</button><button class="soft" data-side="hist">History</button></div>
+    <section id="v-party" class="view" aria-labelledby="h-party">
+      <div class="split"><h2 class="n" id="h-party">Party</h2></div>
+      <div id="pt-off"><p class="dim">Guests can ask for songs while a party is on. Each party gets its own QR code and 6-digit code, and their songs play before yours.</p><button id="pt-start" class="main tall">Start a party</button></div>
+      <div id="pt-on" hidden>
+        <div id="pt-tvs"></div>
+        <div id="pt-card"><p><b>Scan to join, or type the code</b><span class="n" id="pt-code"></span><span id="pt-url"></span><span id="pt-wifi" hidden>Works on your Wi-Fi only.</span></p><a href="/api/party/qr.svg" target="_blank" rel="noopener"><img id="pt-qr" alt="QR code for guests. Open it full screen"></a></div>
+        <div class="two"><button id="pt-pause" class="soft">Pause requests</button><button id="pt-copy" class="soft">Copy link</button></div>
+        <p class="dim" id="pt-count"></p>
+        <p class="dim" id="pt-tv"></p>
+        <div id="pt-asks"></div>
+        <div id="pt-now" class="split"><span class="t"><b>Now Playing</b><small></small></span><button class="link">Hide name</button></div>
+        <h3 class="n">Waiting</h3>
+        <p class="dim" id="pt-none">No requests waiting.</p>
+        <ol id="pt-list" class="list"></ol>
+        <button id="pt-end" class="link warn">End party</button>
+      </div>
+    </section>
+    <section id="v-hist" class="view" aria-labelledby="h-hist">
+      <div class="split"><h2 class="n" id="h-hist">History</h2><span class="dim" id="set-stats"></span></div>
+      <p class="dim" id="hist-none">Songs show here once they play. Rate each mix so the DJ learns.</p>
+      <ol id="history" class="list"></ol>
+    </section>
+  </section>
+</main>
+
+<div id="mini"><button id="mini-t"></button><span class="dim" id="mini-s"></span><button id="mini-skip" class="ghost" aria-label="Skip this song"><svg><use href="#i-skip"/></svg></button></div>
+<nav aria-label="Pages">
+  <button data-tab="decks"><svg><use href="#i-decks"/></svg>Decks</button>
+  <button data-tab="songs"><svg><use href="#i-songs"/></svg>Songs</button>
+  <button data-tab="queue"><svg><use href="#i-queue"/></svg>Up next</button>
+  <button data-tab="party"><svg><use href="#i-party"/></svg>Party<i id="badge" hidden></i></button>
+  <button data-tab="hist"><svg><use href="#i-hist"/></svg>History</button>
+</nav>
+<p id="note" role="status" popover="manual"></p>
+
+<dialog id="setdlg" aria-labelledby="set-h">
+  <div class="split"><h2 class="n" id="set-h">Set settings</h2><button class="round shut" aria-label="Close"><svg><use href="#i-x"/></svg></button></div>
+  <div><b>Mode</b><div class="seg" id="mode"><button data-v="flow">Flow</button><button data-v="warmup">Warm-up</button><button data-v="peak">Peak</button><button data-v="cooldown">Cool-down</button></div></div>
+  <div><b>Song length</b><div class="seg" id="length"><button data-v="short">Short<small>1½ min</small></button><button data-v="medium">Medium<small>2½ min</small></button><button data-v="long">Long<small>3½ min</small></button><button data-v="full">Full<small>all of it</small></button></div></div>
+  <label><b>Play from</b><select id="pool"><option value="all">Whole library</option></select></label>
+  <label class="split tap"><b>Beat-mixable songs only</b><input type="checkbox" id="beat-only"></label>
+  <div id="lib-box"><div class="split"><b>Library</b><button class="link" id="rescan">Rescan folder</button></div><p class="dim" id="lib"></p><p class="dim" id="sync"></p></div>
+  <button class="soft" id="to-app">App settings</button>
+</dialog>
+<dialog id="appdlg" aria-labelledby="app-h">
+  <div class="split"><h2 class="n" id="app-h">App settings</h2><button class="round shut" aria-label="Close"><svg><use href="#i-x"/></svg></button></div>
+  <section id="vpn-box">
+    <h3 class="n">YouTube downloads</h3>
+    <p class="dim" id="vpn-none"></p>
+    <div id="vpn-set">
+      <label class="split tap"><b>Go through the VPN</b><input type="checkbox" id="vpn-on"></label>
+      <div id="vpn-fail"><b>If the VPN doesn't work</b><div class="seg duo" data-p="vpn_strict"><button data-v="true">Don't download</button><button data-v="false">Use my normal connection</button></div></div>
+      <button class="soft" id="vpn-test">Test VPN</button>
+      <p id="vpn-said" role="status"></p>
+    </div>
+  </section>
+  <section>
+    <h3 class="n">Song requests</h3>
+    <div><b>Songs a guest can have waiting</b><div class="seg" data-p="per_guest"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="5">5</button></div></div>
+    <div><b>YouTube songs waiting, from all guests</b><div class="seg" data-p="youtube"><button data-v="0">None</button><button data-v="5">5</button><button data-v="15">15</button><button data-v="30">30</button></div></div>
+    <div><b>The same song can be asked for again after</b><div class="seg" data-p="again_min"><button data-v="0">Any time</button><button data-v="30">30 min</button><button data-v="60">1 hour</button><button data-v="180">3 hours</button></div></div>
+  </section>
+  <section>
+    <h3 class="n">TV screen</h3>
+    <label class="split tap"><b>Jokes on the TV screen</b><input type="checkbox" id="tv-jokes"></label>
+  </section>
+  <section>
+    <h3 class="n">Start-up music</h3>
+    <p class="dim">It plays while the DJ is getting ready. To pick a song, find it under Songs, tap it, then tap Use as start-up music.</p>
+    <div class="split"><b id="jingle-t"></b><button class="link" id="jingle-no">Remove</button></div>
+  </section>
+  <a class="credit" href="https://github.com/samternet" target="_blank" rel="noopener noreferrer">Made by samternet</a>
+</dialog>
+<dialog id="mixdlg" aria-labelledby="mixdlg-h">
+  <div class="split"><h2 class="n" id="mixdlg-h"></h2><button class="round shut" aria-label="Close"><svg><use href="#i-x"/></svg></button></div>
+</dialog>
+<dialog id="songmenu" aria-labelledby="sm-title">
+  <div class="split"><div><h2 class="n" id="sm-title"></h2><p class="dim" id="sm-sub"></p></div><button class="round shut" aria-label="Close"><svg><use href="#i-x"/></svg></button></div>
+  <button class="main" data-do="add">Add to your queue</button>
+  <div class="items">
+    <button data-do="unname"><svg><use href="#i-hide"/></svg>Hide the guest's name</button>
+    <button data-do="block"><svg><use href="#i-block"/></svg>Block this guest</button>
+    <button data-do="remove"><svg><use href="#i-x"/></svg>Remove from the line</button>
+    <button data-do="map"><svg><use href="#i-map"/></svg>Song map</button>
+    <button data-do="jingle"><svg><use href="#i-play"/></svg>Use as start-up music</button>
+    <label><svg><use href="#i-songs"/></svg>Genre<select id="sm-genre" aria-label="Pick the right genre"></select></label>
+    <button data-do="del" class="warn"><svg><use href="#i-bin"/></svg>Delete song</button>
+  </div>
+</dialog>
+<dialog id="confirmdel" aria-labelledby="cd-title">
+  <h2 class="n" id="cd-title"></h2>
+  <p id="cd-text"></p>
+  <div class="two"><button class="soft" id="cd-no" autofocus>Keep it</button><button class="main" id="cd-yes">Delete</button></div>
+</dialog>
+<div id="mapview" hidden>
+  <div class="mv-box">
+    <div class="split"><div><b id="mv-title"></b><p id="mv-info" class="dim"></p></div><button class="soft" id="mv-close">Close</button></div>
+    <div class="mv-wrap"><canvas id="mv-canvas"></canvas><div id="mv-fix" hidden></div></div>
+    <p class="dim">Tap a section that's wrong and pick what it really is: the DJ uses your correction from then on. Red lines are exact drops. The white line is the playhead when the song is on a deck.</p>
+  </div>
+</div>
+<script src="/static/app.js"></script>
+</body>
+</html>

@@ -17,7 +17,7 @@ So treat stem mixes as something for home, and leave them off in a business.
 
 ## In the images
 
-- [FFmpeg](https://ffmpeg.org) and [Rubber Band](https://breakfastquality.com/rubberband/), GPL version 2 or later, run as a separate program. They are Debian's unchanged packages; their source is at <https://sources.debian.org> and <https://snapshot.debian.org>.
+- [FFmpeg](https://ffmpeg.org) and [Rubber Band](https://breakfastquay.com/rubberband/), GPL version 2 or later, run as a separate program. They are Debian's unchanged packages; their source is at <https://sources.debian.org> and <https://snapshot.debian.org>.
 - Debian and Python. Each package's licence is inside the image, under `/usr/share/doc` and next to each Python package.
 - [PyTorch](https://pytorch.org), BSD, with NVIDIA's CUDA libraries, under the [NVIDIA CUDA licence](https://docs.nvidia.com/cuda/eula/). Only in the stems image.
 - [yt-dlp](https://github.com/yt-dlp/yt-dlp), Unlicense, and [Deno](https://deno.com), MIT. Only in the YouTube image.

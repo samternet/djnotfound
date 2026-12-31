@@ -36,11 +36,16 @@ ADDR_LIMITS = ((10, 60), (40, 600))
 PAGE = 40                  # songs of the library a guest gets at a time
 SHOWN = 10                 # songs of the line on the request page
 # Wrong codes in 10 minutes from one guest, one internet address (a whole party can share it) and everybody. A guest can
-# get a new cookie, so the last two are what stops guessing: at most 1 in 5,000 codes in 10 minutes
-CODE_LIMITS, CODE_S = (8, 40, 200), 600
+# get a new cookie, so the last two are what stops guessing: at most 1 in 1,000 codes in 10 minutes. The last one leaves
+# out addresses that a guest came in from, and the QR code always works
+CODE_LIMITS, CODE_S = (8, 40, 1000), 600
+JOIN_LIMITS = ((20, 60), (60, 600))  # new guests from one address: a whole party can share it, so this is loose
+IN_MAX = 2000              # guests of one party
+NEW_S = 180                # a new guest's votes and hypes count after this long, so new cookies in a row win nothing at once
 HOME_NETS = [ipaddress.ip_network(n) for n in ("192.168.0.0/16", "10.0.0.0/8", "172.16.0.0/12")]
 LOCKED = {"ok": False, "locked": True, "reason": "Reload this page, then enter the party code. Ask the admin for it."}
 NAMELESS = {"ok": False, "noname": True, "reason": "Reload this page, then enter your name."}
+NEW = "You've just joined. Votes and hypes open after 3 minutes."
 CLOSED = {"ok": False, "closed": True, "reason": "Requests are closed right now. They open when the party starts."}
 VOTE_S = 40                # guests vote this long on skipping the song
 HERE_S = 180               # a guest counts for the vote this long after the page last asked for news
@@ -51,10 +56,11 @@ AWAY_S = 1800              # a guest whose page was closed this long at the end 
 TV_NAMES = 20              # guests' names a TV gets for its jokes
 PARTY_MAX_S = 24 * 3600    # a forgotten party ends by itself
 # TV screens: a page anyone can open, which shows nothing until the host allows it on the DJ page
-TV_WAIT, TV_WAIT_ADDR, TV_MAX = 5, 2, 5  # screens asking at once: in all and from one address; allowed ones
+TV_WAIT, TV_WAIT_ADDR, TV_MAX = 200, 10, 5  # screens asking at once: in all and from one address; allowed ones
+TV_SHOWN, TV_SHOWN_ADDR = 5, 2  # so many of them show on the DJ page, in all and from one address. The host types the number of any other
 TV_GONE, TV_ASK_S = 20, 1800  # a screen that stopped asking is forgotten; one that nobody allows gives up
 TV_STREAMS = 3  # sound streams of one TV at a time: some browsers open two. A newer one ends the oldest
-TV_NO, TV_NO_S = 3, 600       # declined this often in this time, an address has to wait
+TV_NO, TV_NO_S = 3, 600       # declined this often in this time, an address's screens no longer show on the DJ page
 # Fun on the guests' page. The TV shows the thrown things, so there are limits: for one guest, and for everybody
 THROW_LIMITS, THROW_ALL = ((5, 10), (60, 600)), (50, 10)
 SHAKE_GAP, SHAKE_FROM, SHAKE_TO = 480, 15, 45  # "shake for the drop": at most this often, and told this long before (s)
@@ -92,6 +98,8 @@ class Party:
         self.info: dict | None = self.lib.get_setting("party")
         self._recap: dict | None = self.lib.get_setting("recap")  # {"at", "cards": {_key(guest): what its card says}, "awards": [{"title", "name"}], "tvs": [_key(allowed TV)]}
         self._wrong: list[tuple] = []  # wrong codes: (time, guest, address)
+        self._joins: list[tuple] = []  # new guests: (time, address)
+        self._good: set[str] = set()   # addresses that guests came in from
         self._seen: dict[str, float] = {}  # guest -> when the page last asked
         self._vote: dict | None = None     # {"song", "until", "yes": guest ids, "result"}: one vote for each song
         self._screens: dict[str, dict] = {}  # TVs that ask to be let in: id -> {"id", "n", "addr", "since", "at"}
@@ -259,6 +267,12 @@ class Party:
             if op == "end":
                 self.end()
                 return {"ok": True}
+            if op == "new_code":  # who is in stays in, but for blocked guests: with a new cookie they would need the new code
+                gone = set(self.info["blocked"])
+                self.info.update({**self._code(), "in": [g for g in self.info["in"] if g not in gone]})
+                self._wrong = []
+                self._save()
+                return {"ok": True}
             if op in ("pause", "resume"):
                 self.info["paused"] = op == "pause"
                 self._save()
@@ -274,7 +288,7 @@ class Party:
                 self._save()
                 self._line = (0.0, [])
                 return {"ok": True}
-            if op in ("tv_ok", "tv_no", "tv_off"):
+            if op in ("tv_ok", "tv_no", "tv_off", "tv_n"):
                 return self._tv_host(op, rid)
             r = self.rows.get(rid)
             if r is None:
@@ -368,6 +382,8 @@ class Party:
     def _forget(self):
         self.rows.clear()
         self._seen.clear()
+        self._joins.clear()
+        self._good.clear()
         self._screens.clear()
         self._tv_seen.clear()
         self._tv_off.clear()
@@ -617,22 +633,38 @@ class Party:
                 return {"ok": True}
             if key is not None:  # too long to guess, so wrong ones don't count: an old QR code must not lock out a whole Wi-Fi
                 if not isinstance(key, str) or not hmac.compare_digest(key.encode("utf-8", "replace"), self.info["key"].encode()):
-                    return _no("This QR code is from an earlier party. Scan the new one, or enter the code.")
-                return self._let_in(gid)
+                    return _no("This QR code is an old one. Scan the new one, or enter the code.")
+                return self._join(gid, addr)
             if not re.fullmatch("[0-9]{6}", code):
                 return _no("The code has 6 digits")
             now = time.time()
             self._wrong = [w for w in self._wrong if w[0] > now - CODE_S]
             tries = sum(w[1] == gid for w in self._wrong), sum(w[2] == addr for w in self._wrong), len(self._wrong)
-            if any(n >= most for n, most in zip(tries, CODE_LIMITS)):  # the right code doesn't help either
-                return _no("Too many wrong codes. Wait a few minutes and try again.")
+            if any(n >= most for n, most in zip(tries[:2] if addr in self._good else tries, CODE_LIMITS)):  # the right code doesn't help either
+                return _no("Too many wrong codes. Scan the QR code, or try again in a few minutes.")
             if not hmac.compare_digest(code, self.info["code"]):
                 self._wrong.append((now, gid, addr))
                 return _no("That's not the code. Ask the admin for it.")
-            return self._let_in(gid)
+            return self._join(gid, addr)
+
+    def _join(self, gid: str, addr: str) -> dict:
+        now, info = time.time(), self.info
+        self._joins = [j for j in self._joins if now - j[0] < JOIN_LIMITS[-1][1]]
+        if any(sum(a == addr and now - t < s for t, a in self._joins) >= n for n, s in JOIN_LIMITS):
+            return _no("Many guests are joining at once. Try again in a minute.")
+        if len(info["in"]) >= IN_MAX:  # room for a new one only if somebody never gave a name
+            idle = next((g for g in info["in"] if g not in info["names"]), None)
+            if idle is None:
+                return _no("The party is full")
+            info["in"].remove(idle)
+            info.get("since", {}).pop(idle, None)
+        self._joins.append((now, addr))
+        self._good.add(addr)
+        return self._let_in(gid)
 
     def _let_in(self, gid: str) -> dict:
-        self.info["in"] = [*self.info["in"], gid][-2000:]
+        self.info["in"] = [*self.info["in"], gid]
+        self.info.setdefault("since", {})[gid] = time.time()
         self._save()
         return {"ok": True}
 
@@ -683,11 +715,10 @@ class Party:
         if s is None:
             if tv in self._tv_off and not fresh:  # only a reload asks again
                 return out
-            if sum(a == addr and now - t < TV_NO_S for t, a in self._tv_off.values()) >= TV_NO or len(self._screens) >= TV_WAIT \
-                    or sum(x["addr"] == addr for x in self._screens.values()) >= TV_WAIT_ADDR:
+            if len(self._screens) >= TV_WAIT or sum(x["addr"] == addr for x in self._screens.values()) >= TV_WAIT_ADDR:
                 return {"ok": False, "full": True}
             taken = {x["n"] for x in (*self._screens.values(), *self.info.get("tvs", {}).values())}
-            n = secrets.choice([i for i in range(10, 100) if i not in taken])
+            n = secrets.choice([i for i in (range(10, 100) if len(self._screens) < TV_SHOWN else range(1000, 10000)) if i not in taken])
             s = self._screens[tv] = {"id": secrets.randbelow(2**40) + 1, "n": n, "addr": addr, "since": now}
         s["at"] = now
         if now - s["since"] > TV_ASK_S:
@@ -699,9 +730,12 @@ class Party:
     def _tv_host(self, op: str, rid: int) -> dict:
         tvs = self.info.setdefault("tvs", {})
         have = tvs if op == "tv_off" else self._screens
-        tv = next((k for k, s in have.items() if s["id"] == rid), None)
+        by = "id"
+        if op == "tv_n":  # the host typed the number
+            op, by = "tv_ok", "n"
+        tv = next((k for k, s in have.items() if s[by] == rid and (by == "id" or time.time() - s["at"] < TV_GONE)), None)
         if tv is None:
-            return _no("That screen is gone. Reload the page on it.")
+            return _no("That screen is gone. Reload the page on it." if by == "id" else "No screen shows that number")
         if op == "tv_ok" and len(tvs) >= TV_MAX:
             return _no(f"{TV_MAX} screens are connected. Remove one first.")
         s = have.pop(tv)
@@ -716,8 +750,14 @@ class Party:
 
     def _tvs(self) -> dict:
         """For the DJ page: the TVs that ask, and the allowed ones ("here": the page is open on it, "plays": with sound)."""
-        now = time.time()
-        return {"ask": [{"id": s["id"], "n": s["n"]} for s in self._screens.values() if now - s["at"] < TV_GONE],
+        now, ask, per = time.time(), [], Counter()
+        no = Counter(a for t, a in self._tv_off.values() if now - t < TV_NO_S)
+        here = [s for s in self._screens.values() if now - s["at"] < TV_GONE]
+        for s in here:
+            if len(ask) < TV_SHOWN and per[s["addr"]] < TV_SHOWN_ADDR and no[s["addr"]] < TV_NO:
+                per[s["addr"]] += 1
+                ask.append({"id": s["id"], "n": s["n"]})
+        return {"ask": ask, "more": len(here) > len(ask),
                 "on": [{**s, "here": now - self._tv_seen.get(k, 0) < TV_GONE, "plays": bool(self._tv_live.get(k))}
                        for k, s in self.info.get("tvs", {}).items()]}
 
@@ -794,9 +834,16 @@ class Party:
 
     # ---- the vote to skip the song
     def _here(self) -> set[str]:
-        """The guests whose votes count: they gave the code and have the page open, or had it a moment ago."""
+        """The guests who gave the code and have the page open, or had it a moment ago."""
         since = time.time() - HERE_S
         return {g for g, t in list(self._seen.items()) if t > since} & set(self.info["in"]) - set(self.info["blocked"])
+
+    def _new(self, gid: str) -> bool:
+        return time.time() - self.info.get("since", {}).get(gid, 0) < NEW_S
+
+    def _voters(self) -> set[str]:
+        """The guests whose votes and hypes count."""
+        return {g for g in self._here() if not self._new(g)}
 
     @staticmethod
     def _song(now: dict | None) -> str | None:
@@ -811,11 +858,11 @@ class Party:
             now = self.dj.now_playing()
             if self._song(now) != v["song"]:
                 self._vote = None
-            elif len(v["yes"] & self._here()) * 2 > len(self._here()):
+            elif len(v["yes"] & self._voters()) * 2 > len(self._voters()):
                 v["result"] = "skipped" if self.dj.can_skip(now) and self.dj.skip()["ok"] else "late"
                 if v["result"] == "skipped" and (r := self._on(now)):
                     self._set(r, off=1)
-                log.info("guests voted to skip: %d of %d, %s", len(v["yes"]), len(self._here()), v["result"])
+                log.info("guests voted to skip: %d of %d, %s", len(v["yes"]), len(self._voters()), v["result"])
             elif time.time() > v["until"]:
                 v["result"] = "kept"
 
@@ -825,6 +872,8 @@ class Party:
                 return CLOSED
             if gid in self.info["blocked"]:
                 return _no("The host has turned off requests from this phone")
+            if self._new(gid):
+                return _no(NEW)
             self._tally()
             now, v = self.dj.now_playing(), self._vote
             if now is None or song != self._song(now):
@@ -846,14 +895,15 @@ class Party:
         song = self._song(now)
         if song is None:
             return None
-        n, v = len(self._here()), self._vote if self._vote and self._vote["song"] == song else None
-        out = {"song": song, "joined": n, "need": n // 2 + 1}
+        new = self._new(gid)
+        n, v = len(self._voters()), self._vote if self._vote and self._vote["song"] == song else None
+        out = {"song": song, "joined": n, "need": n // 2 + 1, **({"new": True} if new else {})}
         if v:
             if v["result"] == "skipped" and self.dj.nxt is not None and self.dj.nxt_info:
                 out["eta"] = max(0, round(self.dj.nxt_info["t_start"] - self.dj._heard_t()))
-            return {**out, "yes": len(v["yes"] & self._here()), "mine": gid in v["yes"], "result": v["result"],
+            return {**out, "yes": len(v["yes"] & self._voters()), "mine": gid in v["yes"], "result": v["result"],
                     "left": max(0, round(v["until"] - time.time()))}
-        return {**out, "can": self.dj.can_skip(now)}
+        return {**out, "can": not new and self.dj.can_skip(now)}
 
     def _guest_view(self, gid: str) -> dict:
         now = self.dj.now_playing()
@@ -1041,6 +1091,8 @@ class Party:
                 return _no("That song is no longer waiting")
             if r["guest"] == gid:
                 return _no("This one is yours. The others do the hyping.")
+            if self._new(gid):
+                return _no(NEW)
             hypes = (r["hypes"] or "").split()
             if gid not in hypes:
                 self._set(r, hypes=" ".join([*hypes, gid]))
@@ -1051,7 +1103,7 @@ class Party:
 
     def _hypes_left(self, r: dict) -> int:
         """How many more hypes take this song to the front."""
-        others = len(self._here() - {r["guest"]})
+        others = len(self._voters() - {r["guest"]})
         given = len(set((r["hypes"] or "").split()) - set(self.info["blocked"]))
         return 0 if r["up"] else max(0, max(HYPES, others // 2 + 1) - given)
 

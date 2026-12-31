@@ -967,7 +967,8 @@ $("#q-clear").onclick = () => queueOp({ op: "clear" });
 // Opened at home: guests get the home address, as in the QR code (Party.home_url in app/party.py)
 const HOME = /^(192\.168|10\.\d+|172\.(1[6-9]|2\d|3[01]))\.\d+\.\d+$/.test(location.hostname) && `${location.hostname}:9160`;
 let lastPtKey = "", ptUrl = "", ptQr = "", ptEndT = 0;
-const partyOp = async (op, id) => { const r = await post("/api/party", { op, id }); if (r && r.ok === false) flash(r.reason); };
+const PT_DONE = { block: "Blocked. Tap New code in Party, so this phone can't come back as somebody else.", new_code: "New code. Guests who are in stay in." };
+const partyOp = async (op, id) => { const r = await post("/api/party", { op, id }); if (r && r.ok === false) flash(r.reason); else if (r && r.ok && PT_DONE[op]) flash(PT_DONE[op]); return r; };
 function renderParty(s) {
   const p = s.party, key = JSON.stringify(p);
   if (!p || key === lastPtKey) return;
@@ -983,6 +984,7 @@ function renderParty(s) {
   $("#pt-tvs").innerHTML = p.tvs.ask.map((t) => `<div class="ask" data-id="${t.id}"><div class="split"><p><b>A screen wants to connect</b>Allow it if the TV or laptop shows this number.</p><span class="n">${t.n}</span></div><div class="two"><button class="main" data-op="tv_ok">Allow</button><button class="soft" data-op="tv_no">Decline</button></div></div>`).join("")
     + p.tvs.on.map((t) => `<div class="card split" data-id="${t.id}"><p><b>Screen ${t.n} ${t.here || t.plays ? "is connected" : "is not open"}</b><small>${t.plays ? "Playing the music" : t.here ? "Screen only, no sound" : "Allowed until the party ends"}</small></p><button class="soft" data-op="tv_off">Remove</button></div>`).join("");
   $("#pt-tv").textContent = p.tvs.ask.length + p.tvs.on.length ? "" : `For a TV or laptop screen, open ${at}/tv on it.`;
+  $("#pt-tvn").hidden = !p.tvs.more;
   $("#pt-code").textContent = `${p.code.slice(0, 3)} ${p.code.slice(3)}`;
   $("#pt-count").textContent = `${p.guests} ${p.guests === 1 ? "guest has" : "guests have"} asked, ${p.played} played`;
   $("#pt-pause").textContent = p.paused ? "Allow requests" : "Pause requests";
@@ -995,6 +997,8 @@ function renderParty(s) {
 const calm = () => { clearTimeout(ptEndT); ptEndT = 0; $("#pt-end").textContent = "End party"; };
 $("#pt-start").onclick = () => partyOp("start");
 $("#pt-pause").onclick = () => partyOp(S.party.paused ? "resume" : "pause");
+$("#pt-new").onclick = () => partyOp("new_code");
+$("#pt-tvn").onsubmit = async (e) => { e.preventDefault(); const r = await partyOp("tv_n", +$("#pt-tvi").value); if (r && r.ok) $("#pt-tvi").value = ""; };
 $("#pt-end").onclick = () => {  // a second tap confirms
   if (ptEndT) { calm(); return partyOp("end"); }
   $("#pt-end").textContent = "Tap again to end it and remove all requests";

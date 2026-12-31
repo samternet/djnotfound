@@ -100,9 +100,10 @@
       <div id="pt-on" hidden>
         <div id="pt-tvs"></div>
         <div id="pt-card"><p><b>Scan to join, or type the code</b><span class="n" id="pt-code"></span><span id="pt-url"></span><span id="pt-wifi" hidden>Works on your Wi-Fi only.</span></p><a href="/api/party/qr.svg" target="_blank" rel="noopener"><img id="pt-qr" alt="QR code for guests. Open it full screen"></a></div>
-        <div class="two"><button id="pt-pause" class="soft">Pause requests</button><button id="pt-copy" class="soft">Copy link</button></div>
+        <div class="two"><button id="pt-pause" class="soft">Pause requests</button><button id="pt-copy" class="soft">Copy link</button><button id="pt-new" class="soft">New code</button></div>
         <p class="dim" id="pt-count"></p>
         <p class="dim" id="pt-tv"></p>
+        <form id="pt-tvn" hidden><label for="pt-tvi">More screens are waiting. Type the number yours shows.</label><div class="split"><input id="pt-tvi" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" required><button class="soft">Allow</button></div></form>
         <div id="pt-asks"></div>
         <div id="pt-now" class="split"><span class="t"><b>Now Playing</b><small></small></span><button class="link">Hide name</button></div>
         <h3 class="n">Waiting</h3>

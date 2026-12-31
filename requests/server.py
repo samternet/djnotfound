@@ -3,11 +3,13 @@
 It holds no songs, no database and no secrets. It can only call a few fixed functions on the DJ (OPS), and pass on the
 stream to a TV that the host allowed (sound)."""
 import asyncio
+import contextlib
 import ipaddress
 import json
 import os
 import re
 import secrets
+import socket
 import time
 
 import httpx
@@ -19,6 +21,7 @@ from starlette.routing import Route
 
 DJ = os.environ.get("DJ_URL", "http://dj-party:9161")
 EDGE = os.environ.get("EDGE_HOST", "")  # only for a proxy of your own that sends the guest's address as x-guest-ip ("" = none)
+DOOR = os.environ.get("DOOR_HOST", "party-screen")  # door.py: guests at home come through it
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
 OPS = {"enter", "state", "search", "request", "cancel", "vote", "fire", "name", "rename", "tv", "hype", "throw", "guess", "shake"}
 FIELDS = {"enter": ("code", "key"), "state": (), "search": ("q", "genre", "start", "list"), "request": ("id", "url"), "cancel": ("id",), "vote": ("song",),
@@ -63,9 +66,29 @@ per_tv_sound = Limit(20, 60)
 client = httpx.AsyncClient(base_url=DJ, timeout=8, trust_env=False)
 
 
+door = {"ip": None}
+
+
+async def find_door() -> None:
+    """Keeps door.py's address up to date: its container can restart with another one."""
+    while True:
+        try:
+            door["ip"] = (await asyncio.get_running_loop().getaddrinfo(DOOR, None, family=socket.AF_INET))[0][4][0]
+        except OSError:
+            pass
+        await asyncio.sleep(30)
+
+
+def at_home(request: Request) -> bool:
+    """Came through port 9160 of the PC. Nothing on that way sets headers but the guest's own browser."""
+    return bool(request.client and door["ip"] and request.client.host == door["ip"])
+
+
 def ip(request: Request) -> str:
     """The guest's internet address, set by Cloudflare when the page is behind it, or by your own proxy (EDGE_HOST). An IPv6 phone
-    can change the second half of its address itself."""
+    can change the second half of its address itself. Guests at home all share the door's address."""
+    if at_home(request):
+        return request.client.host
     own = "x-guest-ip" if EDGE and request.headers.get("host") == EDGE else "cf-connecting-ip"
     a = (request.headers.get(own) or (request.client.host if request.client else ""))[:45]
     try:
@@ -202,7 +225,7 @@ async def api(request: Request):
     except (ValueError, RecursionError):
         return no(400, "bad request")
     body = {k: sent[k] for k in FIELDS[op] if isinstance(sent.get(k), (str, int))}
-    if op == "tv" and "cf-ray" not in request.headers:  # opened at home: the DJ checks it, and the QR code follows it
+    if op == "tv" and (at_home(request) or "cf-ray" not in request.headers):  # opened at home: the DJ checks it, and the QR code follows it
         body["host"] = request.headers.get("host", "")[:40]
     return await ask(op, {**body, "guest": guest, "addr": ip(request)})
 
@@ -251,7 +274,14 @@ async def health(request: Request):
     return Response("ok")
 
 
-app = Starlette(routes=[
+@contextlib.asynccontextmanager
+async def life(app):
+    task = asyncio.create_task(find_door())
+    yield
+    task.cancel()
+
+
+app = Starlette(lifespan=life, routes=[
     Route("/", page), Route("/tv", page), Route("/tv/sound", sound), Route("/tv.js", static("tv.js", "text/javascript")), Route("/tv.css", static("tv.css", "text/css")), Route("/orb.js", static("orb.js", "text/javascript")),
     Route("/{name}-{c}.{kind}", painted), Route("/api/hue", hue, methods=["POST"]), Route("/colours.js", static("colours.js", "text/javascript")), Route("/app.js", static("app.js", "text/javascript")),
     Route("/style.css", static("style.css", "text/css")), Route("/healthz", health), Route("/fonts/{name}", font),

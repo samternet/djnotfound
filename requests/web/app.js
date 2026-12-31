@@ -284,7 +284,7 @@ function showVote() {
   $("vote").hidden = !open;
   $("vote-end").hidden = !v || !v.result;
   for (const a of all(".votebar")) {
-    a.hidden = !open || v.mine;
+    a.hidden = !open || v.mine || !!v.new;
     if (open) a.textContent = `Report this song? Vote now, ${left} s left`;
   }
   if (open) {
@@ -293,7 +293,7 @@ function showVote() {
     $("vote-bar").style.width = `${Math.min(100, v.yes / v.need * 100)}%`;
     $("vote-t").textContent = `${v.yes} said yes, ${more} more needed`;
     $("votetab-t").textContent = `${left} s left, ${v.mine ? "you voted" : `${more} more needed`}`;
-    $("yes").hidden = $("yes2").hidden = v.mine;
+    $("yes").hidden = $("yes2").hidden = v.mine || !!v.new;
     $("voted").hidden = !v.mine;
   } else if (v && v.result) {
     const end = v.result === "skipped" ? "Skipped. The next song mixes in"

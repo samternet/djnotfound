@@ -171,6 +171,10 @@ nav [aria-current=page] { color: var(--hot2); }
 #pt-code { font-size: 60px; line-height: .95; white-space: nowrap; }
 #pt-url { overflow-wrap: anywhere; }
 #pt-wifi { white-space: nowrap; }
+#pt-new { grid-column: 1 / -1; }
+#pt-tvn { display: grid; gap: 8px; }
+#pt-tvn[hidden] { display: none; }
+#pt-tvn input { min-width: 0; flex: 1; }
 #pt-qr { display: block; width: 96px; height: 96px; }
 #pt-asks { display: grid; gap: 10px; }
 #pt-asks:empty { display: none; }

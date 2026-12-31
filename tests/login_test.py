@@ -70,8 +70,22 @@ async def main():
     assert await sign(b, "the second one", "the second one") == 303
     assert (await a.get("/api/state")).status_code == 401
     login._wrong.clear()
-    tries = [await sign(c, "nope") for _ in range(11)]
-    assert tries == [403] * 10 + [429] and await sign(c, "the second one") == 429
+
+    def at(address):  # a browser at this address, through Cloudflare
+        return httpx.AsyncClient(transport=httpx.ASGITransport(login.guard(inner)), base_url="http://dj", headers={"cf-ray": "x", "cf-connecting-ip": address})
+    tries = [await sign(at("9.9.9.9"), "nope") for _ in range(11)]
+    assert tries == [403] * 10 + [429] and await sign(at("9.9.9.9"), "the second one") == 429
+    assert await sign(at("8.8.8.8"), "the second one") == 303, "other addresses still sign in"
+    b.cookies.delete("dj")
+    b.headers.update({"cf-ray": "x", "cf-connecting-ip": "9.9.9.9"})
+    assert await sign(b, "the second one") == 303, "a browser that signed in before too"
+    forged = at("9.9.9.9")
+    forged.cookies.set("dj-known", "somebody.0000")
+    assert await sign(forged, "the second one") == 429, "nobody can make that mark up"
+    b.cookies.delete("dj")
+    assert [await sign(b, "nope") for _ in range(11)] == [403] * 10 + [429], "it can't guess for ever either"
+    login._wrong.clear()
+    assert [await sign(at(f"1.1.{i // 9}.{i % 9}"), "nope") for i in range(101)] == [403] * 100 + [429], "100 from everybody"
     print("ALL OK")
 
 

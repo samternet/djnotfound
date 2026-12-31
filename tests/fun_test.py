@@ -101,6 +101,7 @@ def test_request_and_hype():
 def test_hype_moves():
     p, d = stage()
     p._let_in(E := "e" * 22)
+    p.info["since"] = {}
     p._set_name(E, "Eve")
     for g, i in ((ANN, 1), (BOB, 2), (CAT, 3), (DAN, 4)):
         assert ask(p, "request", g, id=i)["ok"]

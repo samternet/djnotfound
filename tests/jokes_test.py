@@ -49,6 +49,7 @@ def party():
     for g, name in ((ANN, "Ann"), (BOB, "Bob"), (CAT, "Cat"), (DAN, "Dan")):
         p._let_in(g)
         assert p._set_name(g, name)["ok"]
+    p.info["since"] = {}  # they have been here for a while
     p.info["tvs"] = {TV: {"id": 1, "n": 11}}
     return p
 

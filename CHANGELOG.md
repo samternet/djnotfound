@@ -2,6 +2,15 @@
 
 What changed in each version, newest first.
 
+## 1.2.1
+
+- "New code" on the DJ page changes the party code and QR code during a party. Guests who are in stay in, blocked ones don't
+- Votes and hypes of a new guest count after 3 minutes
+- Someone who keeps typing wrong party codes or passwords no longer keeps others out
+- More screens can ask to connect: type the number yours shows if it isn't in the list
+- A full party no longer drops its first guests
+- If you run a tunnel or proxy of your own for the guests' page, point it at `requests:9160` inside Docker, not at port 9160 of the computer
+
 ## 1.2.0
 
 - A new colour shows on guests' phones within a second

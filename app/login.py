@@ -19,11 +19,11 @@ from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from . import config
 
-WRONG, WRONG_S = 10, 300   # wrong passwords from everybody in this time, then nobody can try
+WRONG, WRONG_ALL, WRONG_S = 10, 100, 300  # wrong passwords in this time from one address (or a browser that signed in before), and from all the others
 YEAR = 365 * 86400
-COOKIE = "dj"
+COOKIE, KNOWN = "dj", "dj-known"  # KNOWN marks a browser that signed in before: others' wrong passwords can't lock it out
 SHORTEST = 8
-_wrong: list[float] = []
+_wrong: list[tuple] = []   # (time, who)
 paint = str   # server.py puts the host's colour in
 
 
@@ -70,8 +70,10 @@ def _right(password: str) -> bool:
 def token() -> str | None:
     """The cookie of a signed-in browser, None before a password is chosen. A new password makes every old cookie worthless."""
     secret = config.DJ_PASSWORD or (_saved() or {}).get("hash")
-    if not secret:
-        return None
+    return _sign(secret) if secret else None
+
+
+def _sign(text: str) -> str:
     path = _path("login.key")
     try:
         with open(path) as f:
@@ -80,7 +82,7 @@ def token() -> str | None:
         key = secrets.token_hex(32)
         with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
             f.write(key)
-    return hmac.new(key.encode(), secret.encode(), hashlib.sha256).hexdigest()
+    return hmac.new(key.encode(), text.encode(), hashlib.sha256).hexdigest()
 
 
 PAGE = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -128,7 +130,20 @@ def guard(app):
     return check
 
 
+def _known(request: Request) -> str | None:
+    """The id of a browser that signed in before."""
+    i, _, mark = request.cookies.get(KNOWN, "").partition(".")
+    return i if i and hmac.compare_digest(mark.encode(), _sign(f"known {i}").encode()) else None
+
+
+def _who(request: Request) -> str:
+    """The address a password comes from. Behind Cloudflare it is in a header, which anyone at home could make up: WRONG_ALL covers that."""
+    h = request.headers
+    return (h.get("cf-connecting-ip", "")[:45] if "cf-ray" in h else "") or (request.client.host if request.client else "")
+
+
 async def _login(request: Request):
+    known = None
     raw = b""
     async for part in request.stream():
         raw += part
@@ -146,15 +161,18 @@ async def _login(request: Request):
         if not await asyncio.to_thread(_choose, given):
             return _page("Somebody has just chosen a password.", 409)
     else:
-        now = time.time()
-        _wrong[:] = [t for t in _wrong if now - t < WRONG_S]
-        if len(_wrong) >= WRONG:
+        now, known = time.time(), _known(request)
+        who = f"known {known}" if known else _who(request)
+        _wrong[:] = [w for w in _wrong if now - w[0] < WRONG_S]
+        if sum(w[1] == who for w in _wrong) >= WRONG or not known and sum(not w[1].startswith("known ") for w in _wrong) >= WRONG_ALL:
             return _page("Too many wrong passwords. Wait 5 minutes.", 429)
-        _wrong.append(now)
+        _wrong.append(mine := (now, who))
         if not await asyncio.to_thread(_right, given):
             return _page("That's not the password.", 403)
-        _wrong.remove(now)
+        if mine in _wrong:
+            _wrong.remove(mine)
     r = RedirectResponse("/", 303)
-    r.set_cookie(COOKIE, token(), max_age=YEAR, httponly=True, samesite="lax",
-                 secure=request.headers.get("x-forwarded-proto") == "https")
+    known = known or secrets.token_hex(8)
+    for name, value in ((COOKIE, token()), (KNOWN, f"{known}.{_sign(f'known {known}')}")):
+        r.set_cookie(name, value, max_age=YEAR, httponly=True, samesite="lax", secure=request.headers.get("x-forwarded-proto") == "https")
     return r

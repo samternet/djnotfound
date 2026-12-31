@@ -3,6 +3,18 @@ import os
 MUSIC_DIR = os.environ.get("MUSIC_DIR", "/music")
 DATA_DIR = os.environ.get("DATA_DIR", "/data")
 WEB_DIR = os.environ.get("WEB_DIR", os.path.join(os.path.dirname(os.path.dirname(__file__)), "web"))
+
+
+def _version() -> str:
+    """The app's version: the newest one in CHANGELOG.md ("" if the file is missing)."""
+    try:
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "CHANGELOG.md"), encoding="utf-8") as f:
+            return next((s[3:].strip() for s in f if s.startswith("## ")), "")
+    except OSError:
+        return ""
+
+
+VERSION = _version()
 PORT = int(os.environ.get("PORT", "9150"))
 ANALYSIS_WORKERS = int(os.environ.get("ANALYSIS_WORKERS", "2"))
 RESCAN_HOURS = float(os.environ.get("RESCAN_HOURS", "6"))

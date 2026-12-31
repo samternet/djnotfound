@@ -2,6 +2,11 @@
 
 What changed in each version, newest first.
 
+## 1.2.5
+
+- The settings button on the DJ page is a gear
+- The settings show which version is running
+
 ## 1.2.4
 
 - Sign out, or sign out every browser, in App settings. A browser stays signed in for 90 days after it last opened the page

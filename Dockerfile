@@ -13,6 +13,8 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
 COPY web ./web
+# the page shows the newest version in it
+COPY CHANGELOG.md .
 
 # owned by the app user, so new named volumes start writable
 RUN mkdir -p /data /stems /imports && chown 1000:1000 /data /stems /imports

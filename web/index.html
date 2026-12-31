@@ -15,7 +15,7 @@
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></symbol>
   <symbol id="i-stop" viewBox="0 0 24 24"><path d="M7 7h10v10H7z"/></symbol>
   <symbol id="i-skip" viewBox="0 0 24 24"><path d="M5 5l8 7-8 7zM18 5v14"/></symbol>
-  <symbol id="i-set" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9M16 4.5v5M8 14.5v5"/></symbol>
+  <symbol id="i-set" viewBox="0 0 24 24"><path stroke-width="1.8" d="M10.4 5.2L10.5 2.5L13.5 2.5L13.6 5.2L15.7 6.0L17.6 4.2L19.8 6.4L18.0 8.3L18.8 10.4L21.5 10.5L21.5 13.5L18.8 13.6L18.0 15.7L19.8 17.6L17.6 19.8L15.7 18.0L13.6 18.8L13.5 21.5L10.5 21.5L10.4 18.8L8.3 18.0L6.4 19.8L4.2 17.6L6.0 15.7L5.2 13.6L2.5 13.5L2.5 10.5L5.2 10.4L6.0 8.3L4.2 6.4L6.4 4.2L8.3 6.0zM12 9.2a2.8 2.8 0 100 5.6 2.8 2.8 0 000-5.6z"/></symbol>
   <symbol id="i-dots" viewBox="0 0 24 24"><path stroke-width="3.4" d="M5 12h.01M12 12h.01M19 12h.01"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
@@ -48,7 +48,7 @@
 
 <header id="top">
   <p><svg class="logo" aria-hidden="true"><use href="#i-logo"/></svg><b>DJ Not Found</b> <span id="status"></span></p>
-  <button id="to-set" class="soft" aria-label="Set settings"><svg><use href="#i-set"/></svg><span id="set-sum"></span></button>
+  <button id="to-set" class="soft" aria-label="Settings" title="Settings"><svg aria-hidden="true"><use href="#i-set"/></svg></button>
 </header>
 
 <div id="transport">
@@ -138,6 +138,7 @@
   <label class="split tap"><b>Beat-mixable songs only</b><input type="checkbox" id="beat-only"></label>
   <div id="lib-box"><div class="split"><b>Library</b><button class="link" id="rescan">Rescan folder</button></div><p class="dim" id="lib"></p><p class="dim" id="sync"></p></div>
   <button class="soft" id="to-app">App settings</button>
+  <p class="dim" id="ver">DJ Not Found {version}</p>
 </dialog>
 <dialog id="appdlg" aria-labelledby="app-h">
   <div class="split"><h2 class="n" id="app-h">App settings</h2><button class="round shut" aria-label="Close"><svg><use href="#i-x"/></svg></button></div>

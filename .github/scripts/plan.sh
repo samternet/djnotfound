@@ -11,7 +11,7 @@ part() {  # suffix, folder, files
   local t; t=src-$(key "${@:3}")$again
   tags+="$1=$t "; there "$IMAGE$1:$t" || small+="$1=$t=$2 "
 }
-part "" . Dockerfile .dockerignore requirements.txt app web
+part "" . Dockerfile .dockerignore requirements.txt CHANGELOG.md app web
 part -guests requests requests
 part -youtube importer importer
 for v in cu126: cu130:-rtx50; do

@@ -52,6 +52,8 @@ By contributing you agree that your work is shared under the project's [licence]
 
 ## Release a version
 
+First add the new version at the top of [CHANGELOG.md](CHANGELOG.md): the settings on the DJ page show the newest number in it.
+
 On GitHub, open **Actions → Publish → Run workflow** and type the new version number, such as `1.0.1`. Without a number it only tests.
 
 GitHub builds the parts whose files changed, plays a mix with made-up songs, and releases only if that works. Now and then, tick **Build every part again** to get the newest versions of Python, FFmpeg and the rest.

@@ -66,7 +66,9 @@ main { order: 1; flex: 1; min-height: 0; display: flex; flex-direction: column; 
 .logo { width: 24px; height: 24px; margin-right: 8px; vertical-align: -5px; color: var(--hot, #ff7a4d); }
 .credit { justify-self: start; color: var(--dim); font-size: 15px; }
 #status { display: block; color: var(--dim); font-size: 15px; line-height: 1.2; }
-#to-set { min-height: 44px; padding: 0 14px; font-size: 16px; }
+#to-set { width: 48px; padding: 0; flex: none; }
+#to-set svg { width: 24px; height: 24px; }
+#ver { font-size: 15px; text-align: center; }
 #v-decks { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0 var(--side); }
 #msg { padding-top: 8px; font-size: 15px; }
 #off { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: 14px; padding-bottom: 20px; }
@@ -123,7 +125,7 @@ body:not(.on) #skip { background: var(--soft); color: var(--ink); }
 #power { min-width: 56px; }
 #other { padding: 0 14px; }
 #skip { flex: 1; padding: 0 8px; }
-@media (max-width: 379px) { body:not(.on) #transport svg { display: none !important; } #transport button { font-size: 16px !important; } #to-set svg { display: none; } #pt-code { font-size: 46px !important; } }
+@media (max-width: 379px) { body:not(.on) #transport svg { display: none !important; } #transport button { font-size: 16px !important; } #pt-code { font-size: 46px !important; } }
 .on #power .off, body:not(.on) #power .on { display: none; }
 body:not(.on) #power { background: var(--hot); color: var(--bg); font-size: 19px; }
 body:not(.on) #power span::after { content: "Listen"; }
@@ -251,7 +253,6 @@ input[type=checkbox] { width: 28px; height: 28px; margin: 0; flex: none; accent-
   body { height: auto; min-height: 100vh; max-width: 1600px; overflow: visible; display: grid; grid-template: "top play" auto "main main" 1fr / 1fr auto; gap: 24px 12px; padding: 24px 32px 40px; }
   body:not(.run, .on) #transport { display: none; }
   #top { grid-area: top; padding: 0; }
-  #to-set { min-height: 48px; }
   #transport { grid-area: play; padding: 0; }
   #transport button { flex: none; min-height: 48px; font-size: 17px; }
   .on #power span::after { content: "Stop"; }

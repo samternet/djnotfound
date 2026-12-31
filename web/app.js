@@ -480,7 +480,6 @@ function render(raw) {
   setText($("#msg"), msg); $("#msg").hidden = !msg;
   // settings
   for (const k of ["mode", "length"]) document.querySelectorAll(`#${k} button`).forEach((x) => x.setAttribute("aria-pressed", x.dataset.v === set[k]));
-  setText($("#set-sum"), `${{ warmup: "Warm-up", cooldown: "Cool-down" }[set.mode] || cap(set.mode)}, ${set.length}`);
   $("#beat-only").checked = !!set.beat_only;
   const pv = set.pool && set.pool.type !== "all" ? `${set.pool.type}:${set.pool.value}` : "all";
   if (document.activeElement !== $("#pool") && $("#pool").value !== pv) { ensurePoolOption(pv); $("#pool").value = pv; }

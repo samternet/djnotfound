@@ -3,6 +3,7 @@
 .git
 .github
 *.md
+!CHANGELOG.md
 **/.env
 install
 tests

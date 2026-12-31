@@ -24,6 +24,8 @@ assert c.post("/api/skip").status_code == 401
 r = c.get("/"); ok("Password" in r.text and "deck" not in r.text, "without the password: only the login")
 ok(c.post("/login", data={"password": "no"}).status_code == 403 and not c.cookies, "wrong password")
 r = c.post("/login", data={"password": "pä ss&1"}); ok(r.status_code == 200 and "setdlg" in r.text and c.get("/static/app.js").status_code == 200, "right password")
+new = next(s[3:].strip() for s in open(R + "/CHANGELOG.md", encoding="utf-8") if s.startswith("## "))
+ok(f"DJ Not Found {new}<" in r.text and "{version}" not in c.get("/").text, "the settings show the newest version in CHANGELOG.md")
 c2 = TestClient(server.app, cookies={"dj": "0" * 64}); ok(c2.get("/api/state").status_code == 401, "a made-up cookie")
 for _ in range(9): c2.post("/login", data={"password": "x"})
 ok(c2.post("/login", data={"password": "pä ss&1"}).status_code == 429 and c.get("/static/app.js").status_code == 200, "too many wrong: wait, others stay in")

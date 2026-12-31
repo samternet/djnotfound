@@ -87,7 +87,7 @@ The app comes with a VPN program called gluetun. You bring the account.
 
 5. In `.env`, add `vpn` to the extras, for example `COMPOSE_PROFILES=youtube,vpn`.
 6. Run `docker compose up -d` and wait a minute.
-7. On the DJ page, open **Set settings, App settings** and press **Test VPN**. It names the country YouTube sees.
+7. On the DJ page, tap the gear, then **App settings**, and press **Test VPN**. It names the country YouTube sees.
 
 Keep `vpn.env` to yourself: your key is in it.
 

@@ -99,6 +99,7 @@ async def index(request: Request):
         html = f.read()
     for name in ("app.js", "style.css"):
         html = html.replace(f"/static/{name}\"", f"/static/{name}?v={_ver(name)}\"")
+    html = html.replace("DJ Not Found {version}", f"DJ Not Found {config.VERSION}".strip())
     return Response(_paint(html), media_type="text/html", headers={"Cache-Control": "no-cache, no-store"})
 
 

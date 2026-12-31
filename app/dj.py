@@ -32,6 +32,7 @@ BURST_S = 14.0   # audio every new listener gets at once (Safari wants a few sec
 DELAY_S = BURST_S - LEAD_S  # listeners hear the mix this much behind the render clock
 ENC_DELAY_S = 0.015  # measured: audio decoded from byte N of the MP3 stream is mix time N/bps minus ~15 ms
 PLAN_MARGIN_S = 12.0
+BROKEN_S = 600.0  # a song whose file can't be read is left out this long
 
 
 LISTENING_FILE = os.path.join(config.DATA_DIR, "listening")
@@ -172,6 +173,9 @@ class DJ:
         self._ids: tuple = (None, {}, None)
         self.message = ""
         # streaming
+        self.broken: dict[int, float] = {}  # songs whose file can't be read -> when to try them again
+        self._misses, self._next_try = 0, 0.0  # such songs in a row; no fresh pick before this
+        self._instead: dict | None = None  # the song to go on with when the one on air breaks off
         self.running = False
         self.thread: threading.Thread | None = None
         self.encoder: subprocess.Popen | None = None
@@ -240,8 +244,10 @@ class DJ:
             self.listeners.pop(lid, None)
             self.last_listener_at = time.monotonic()
 
-    def _fanout(self, data: bytes):
+    def _fanout(self, data: bytes, enc=None):
         with self.lock:
+            if enc is not None and enc is not self.encoder:  # the end of a set that is over
+                return
             self.burst.append((self.enc_bytes, data))
             self.burst_bytes += len(data)
             self.enc_bytes += len(data)
@@ -289,21 +295,22 @@ class DJ:
         # start "BURST - LEAD" seconds in the past, so the first burst is rendered at once
         self.t0 = time.monotonic() - DELAY_S
         self.last_listener_at = time.monotonic()
-        self.thread = threading.Thread(target=self._run, daemon=True, name="mix")
+        self.thread = threading.Thread(target=self._run, args=(self.encoder,), daemon=True, name="mix")
         self.thread.start()
 
     def _stop(self):
-        log.info("set stopped (no listeners)")
-        self.running = False
-        _listening(False)
-        enc, self.encoder = self.encoder, None
-        if enc:
-            try:
-                enc.stdin.close()
-            except Exception:  # noqa: BLE001
-                pass
-            enc.kill()
+        """Under the lock from start to end: somebody who arrives meanwhile starts a new set after it, not in it."""
         with self.lock:
+            log.info("set stopped%s", "" if self.listeners else " (no listeners)")
+            self.running = False
+            _listening(False)
+            enc, self.encoder = self.encoder, None
+            if enc:
+                try:
+                    enc.stdin.close()
+                except Exception:  # noqa: BLE001
+                    pass
+                enc.kill()
             heard, tl = self._heard_t(), [p for p, _ in self.timeline]
             on = max((i for i, p in enumerate(tl) if p.out_start <= heard), default=0)
             self.cut = [p.track["id"] for p in tl[on:] if p.out_end > heard]
@@ -318,20 +325,25 @@ class DJ:
             data = enc.stdout.read(4096) if enc.stdout else b""
             if not data:
                 break
-            self._fanout(data)
+            self._fanout(data, enc)
         with self.lock:
+            if self.encoder not in (None, enc):  # a new set is on: its listeners stay
+                return
             for loop, q in self.listeners.values():
                 try:
                     loop.call_soon_threadsafe(q.put_nowait, None)
                 except Exception:  # noqa: BLE001
                     pass
 
-    def _run(self):
+    def _run(self, enc):
+        """Mixes one set, for as long as enc is the encoder in use."""
         try:
-            while self.running:
+            while self.running and self.encoder is enc:
                 with self.lock:
                     if not self.listeners and time.monotonic() - self.last_listener_at > config.IDLE_STOP_S:
-                        break
+                        if self.encoder is enc:
+                            self._stop()
+                        return
                 if time.monotonic() - self._listen_beat > 5:
                     self._listen_beat = time.monotonic()
                     _listening(True)  # the stems worker pauses its GPU work while this is fresh
@@ -342,28 +354,33 @@ class DJ:
                     self._lag_logged = time.monotonic()
                     log.warning("mix is %.1f s behind (the PC is busy): about %.1f s of audio left for listeners",
                                 behind, BURST_S - behind)
-                while self.mixer.pos < target and self.running:
+                while self.mixer.pos < target and self.running and self.encoder is enc:
                     with self.lock:
+                        if self.encoder is not enc:
+                            return
                         self._housekeeping()
                         block = self.mixer.render()
                     pcm = (np.clip(block, -1, 1) * 32767).astype("<i2").tobytes()
                     try:
-                        self.encoder.stdin.write(pcm)
+                        enc.stdin.write(pcm)
                     except Exception:  # noqa: BLE001
                         log.warning("encoder gone")
-                        self.running = False
-                        break
+                        return
                     self.bands.add(block)
                 time.sleep(0.02)
         except Exception:  # noqa: BLE001
             log.exception("mixer loop crashed")
         finally:
-            if self.running or self.encoder:
-                self._stop()
+            with self.lock:
+                if self.encoder is enc:
+                    self._stop()
 
     # ------------------------------------------------------------ decisions
     def _pool(self) -> list[dict]:
         pool = self.lib.pool(self.pool_spec)
+        self.broken = {k: t for k, t in self.broken.items() if t > time.monotonic()}
+        if self.broken:
+            pool = [t for t in pool if t["id"] not in self.broken]
         if len(pool) < 3:
             if pool is not self.lib.candidates():
                 self.message = "Too few analysed songs in that source; playing from the whole library"
@@ -379,13 +396,21 @@ class DJ:
                 self.message = "Getting your library ready…"
                 return
             self.party.sync()  # after a restart: the requests come back first
-            first = self._queued() or P.pick_next(self._pool(), None, 1.0, self.mode, self.history, 0, self.beat_only)
+            if time.monotonic() < self._next_try:
+                return
+            again, self._instead = self._instead, None
+            first = self._queued() or again or P.pick_next(self._pool(), None, 1.0, self.mode, self.history, 0, self.beat_only)
             if first is None:
                 self.message = "Waiting for analysed songs…"
+                return
+            if not os.path.isfile(first["path"]):
+                self._break(first, "its file is missing")
                 return
             self.cur = self.mixer.add(P.first_play(first, t))
             self.cur_info = {"type": "start", "t_start": t, "t_end": t, "desc": "Set start"}
             self._on_air(self.cur, self.cur_info)
+        if self.cur is not None:
+            self._check_decks(t)
         if self.nxt is None and self.cur is not None:
             self._poll_plan()
         if self._heard is not None:
@@ -397,7 +422,42 @@ class DJ:
         if self.cur is not None and self.nxt is None and t > self.cur.out_end:
             self.cur = None  # nothing could be planned: start over with a fresh pick
 
+    def _break(self, track: dict, why: str):
+        """Leave out a song that can't be read. When several fail in a row the whole folder may be away: slow down."""
+        log.warning("left out, %s: %s", why, track.get("title"))
+        self.broken[track["id"]] = time.monotonic() + BROKEN_S
+        self._misses += 1
+        if self._misses >= 5:
+            self.message = "Songs can't be read. Is the music folder there?"
+            self._next_try = time.monotonic() + 3.0
+        if track["id"] in self.queue:
+            self.queue.remove(track["id"])
+        self.party.failed(track["id"])
+
+    def _check_decks(self, t: float):
+        """A deck whose file breaks off: another song takes its place, so no silence is left."""
+        n = self.nxt
+        if n is not None and self.mixer.silent(n):
+            self._break(n.track, "its file can't be read")
+            if self._cancel_next():
+                self._plan(earliest=t + 2.0, exclude={n.track["id"]})
+            else:  # the mix into it is on: end both
+                self._fresh([n, *n.extras, self.cur])
+            return
+        if (n is None or t < n.out_start) and self.mixer.silent(self.cur):
+            self._break(self.cur.track, "its file breaks off")
+            self._instead = n.track if n is not None else None
+            self._fresh([self.cur, *([n, *n.extras] if n is not None else [])])
+
+    def _fresh(self, over: list):
+        """These decks are over at once, and the next block starts a song on an empty desk."""
+        for p in over:
+            p.truncate(self.mixer.t)
+            self.mixer.remove(p)
+        self.cur = self.nxt = self.nxt_info = self.snapshot = self._plan_job = None
+
     def _on_air(self, play: Play, info: dict):
+        self._misses = 0
         self.set_tracks += 1
         if play.track["id"] in self.queue:  # not always first: a song that got ready during the mix may be ahead of it
             self.queue.remove(play.track["id"])
@@ -549,7 +609,10 @@ class DJ:
         while self.queue:
             t = by_id.get(self.queue[0])
             if t is not None and t["id"] != cur_id:
-                return t
+                if os.path.isfile(t["path"]):
+                    return t
+                self._break(t, "its file is missing")
+                continue
             self.queue.pop(0)
         return None
 
@@ -601,6 +664,8 @@ class DJ:
         def run():
             try:
                 job["result"] = self._compute_plan(A2, queued, pool, earliest, soon, exclude, ctx)
+                if job["result"] and not os.path.isfile(job["result"][1]["path"]):
+                    job["gone"], job["result"] = job["result"][1], None
             except Exception:  # noqa: BLE001
                 log.exception("planning failed (%s)", A.track.get("title"))
                 job["error"] = True
@@ -796,6 +861,10 @@ class DJ:
         took = time.monotonic() - job["t0"]
         if took > 3.0:
             log.info("planning took %.1f s (the mix played on)", took)
+        if job.get("gone") and self._misses < 5:
+            self._break(job["gone"], "its file is missing")
+            self._plan(earliest=t + 2.0, soon=job["soon"], exclude=job["exclude"])
+            return
         if job["error"] or job["result"] is None:
             if time.monotonic() - job["t0"] > 3.0:  # try again now and then, not on every block
                 self._plan(earliest=t + PLAN_MARGIN_S, redo=job["redo"])
@@ -867,6 +936,12 @@ class DJ:
                  r["bad"] or "ok", r["heard"], r["wall"], r["cpu"], r["gap"], r["jump"])
         _mix_event("prelisten", mix_id=info.get("mix_id"), type=info["type"], bad=r["bad"], gap=round(r["gap"], 2),
                    jump=round(r["jump"], 1), heard=round(r["heard"], 1))
+        if r.get("dead") == self.nxt.track["id"]:
+            B = self.nxt.track
+            if self._cancel_next():
+                self._break(B, "its file can't be read")
+                self._plan(earliest=self.mixer.t + 2.0, exclude={*(job["exclude"] or ()), B["id"]})
+            return
         old = job["redo"] or {"avoid": set(), "n": 0}
         t, tid = self.mixer.t, self.nxt.track["id"]
         if not r["bad"] or old["n"] >= 2 or info["t_start"] - t < PLAN_MARGIN_S + 8 or not self._cancel_next():

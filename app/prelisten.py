@@ -28,6 +28,10 @@ def windows(t0: float, t_swap: float, t1: float) -> list[tuple[float, float]]:
     return [(s - 15, s + 15), (b - 15, b)]
 
 
+class Unreadable(Exception):
+    """The file of a song, given by its id, can't be read."""
+
+
 def _ready(m: Mixer, end: float, stop) -> bool:
     """Wait for the decoders: a slow decode must not pass for silence."""
     m._ensure_decoders(m.t)
@@ -43,6 +47,8 @@ def _ready(m: Mixer, end: float, stop) -> bool:
                     return False
                 time.sleep(0.05)
             if d.failed:
+                if any(s.decoder is d for s in p.segments):
+                    raise Unreadable(p.track["id"])
                 return False
     return True
 
@@ -101,7 +107,11 @@ def check(plays_of, info: dict, stop=lambda: False, busy: float = BUSY) -> dict:
         pass
     w0, c0, r = time.monotonic(), time.thread_time(), {"bad": None, "gap": 0.0, "jump": 0.0, "heard": 0.0}
     for a, b in windows(info["t_start"], info.get("t_swap") or info["t_end"], info["t_end"]):
-        lv = levels(plays_of(), a, b, stop, busy)
+        try:
+            lv = levels(plays_of(), a, b, stop, busy)
+        except Unreadable as e:
+            r.update(bad="its file can't be read", dead=e.args[0])
+            break
         if lv is None:
             r["heard"] = 0.0
             break

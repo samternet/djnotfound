@@ -2,6 +2,13 @@
 
 What changed in each version, newest first.
 
+## 1.2.2
+
+- A song whose file is missing or damaged is left out, and another one plays instead of silence
+- A damaged song no longer makes the music stutter
+- Pressing play just as the last listener leaves starts the music
+- The TV starts its sound again when it gets stuck while guests are there
+
 ## 1.2.1
 
 - "New code" on the DJ page changes the party code and QR code during a party. Guests who are in stay in, blocked ones don't

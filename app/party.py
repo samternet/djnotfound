@@ -196,6 +196,11 @@ class Party:
         if r:
             self._set(r, state="removed")
 
+    def failed(self, tid: int):
+        r = self.of(tid)
+        if r:
+            self._set(r, state="failed", error="This song's file can't be read")
+
     def sync(self):
         """Match the requests to the queue: after a restart, a failed download or a deleted song."""
         with self.dj.lock:

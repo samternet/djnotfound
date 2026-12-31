@@ -376,6 +376,7 @@ class Decoder:
     _underrun_logged = 0.0  # warn at most every 10 s
 
     AHEAD_S = 40.0
+    STUCK_S = 5.0  # no sound at all for this long while it is needed: the file is damaged
 
     def __init__(self, path: str, src_start: float, src_end: float, tempo: list[tuple[float, float]], pitch: int = 0):
         self.path, self.src_start, self.src_end = path, src_start, src_end
@@ -395,6 +396,8 @@ class Decoder:
         self.lock = threading.Condition()
         self.proc: subprocess.Popen | None = None
         self.closed = False
+        self.dry = 0.0  # since when a reader gets nothing
+        self.err = b""  # the end of what ffmpeg complained about
         self.thread = threading.Thread(target=self._run, daemon=True)
         self.thread.start()
 
@@ -434,6 +437,9 @@ class Decoder:
                    "-i", self.path, "-vn", "-af", self._filters(), "-ac", str(CH), "-f", "f32le", "-"]
         try:
             self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            threading.Thread(target=self._complaints, args=(self.proc,), daemon=True).start()
+            if self.closed:  # close() came before there was a process to end
+                self.proc.kill()
             if lead_pad:
                 self._push(np.zeros((lead_pad, CH), np.float32))
             while not self.closed:
@@ -454,8 +460,7 @@ class Decoder:
                 if len(tail):
                     self._push(tail)
             if self.proc.wait(timeout=5) != 0 and not self.closed:
-                err = self.proc.stderr.read().decode(errors="replace")[-300:]
-                log.warning("decoder failed %s: %s", self.path, err)
+                log.warning("decoder failed %s: %s", self.path, self.err.decode(errors="replace"))
                 self.failed = True
         except Exception as e:  # noqa: BLE001
             log.warning("decoder error %s: %s", self.path, e)
@@ -464,6 +469,12 @@ class Decoder:
             with self.lock:
                 self.done = True
                 self.lock.notify_all()
+
+    def _complaints(self, proc: subprocess.Popen):
+        """Reads them as they come: with a damaged file they fill the pipe, and ffmpeg would wait for ever."""
+        with proc.stderr:
+            while data := proc.stderr.read(4096):
+                self.err = (self.err + data)[-300:]
 
     def _push(self, a: np.ndarray):
         with self.lock:
@@ -489,6 +500,14 @@ class Decoder:
                     self.buf[0] = a[k:]
                 self.buffered -= k
             self.lock.notify_all()
+        if got or self.done:
+            self.dry = 0.0
+        elif not self.dry:
+            self.dry = time.monotonic() - wait_s
+        elif wait_s and time.monotonic() - self.dry > self.STUCK_S:
+            log.warning("decoder gave up, no sound from %s", self.path)
+            self.failed = self.done = True
+            self.close()
         if got < n and not self.done:
             now = time.monotonic()
             if now - Decoder._underrun_logged > 10:
@@ -711,6 +730,14 @@ class Mixer:
         with self.lock:
             self.plays.append(p)
         return p
+
+    def silent(self, p: Play) -> bool:
+        """The song's file has no more sound to give, but the mix still counts on more than a moment of it."""
+        for s in p.segments:
+            d = s.decoder
+            if d is not None and d.done and not d.buffered and s.out_start + p.seg_len(s) - max(self.t, s.out_start) > 1.5:
+                return True
+        return False
 
     def remove(self, p: Play):
         with self.lock:

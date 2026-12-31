@@ -561,7 +561,7 @@
   })();
 
   // ---- the sound: this screen plays the DJ's stream itself. Browsers want a press first, so it never starts alone
-  var audio = $("audio"), want = false, sid = "", anchor = null, base = null, since = 0, late = 0, learned = false, turns = 0, again = 0, retry = 0, tries = 0, stuck = 0;
+  var audio = $("audio"), want = false, sid = "", anchor = null, base = null, heardAt = 0, late = 0, learned = false, turns = 0, again = 0, retry = 0, tries = 0, stuck = 0;
   var LEAD = "tvLead", lead = .5;  // seconds from asking to sound on this device, remembered for the next start
   try { lead = Math.min(3, Math.max(0, parseFloat(localStorage.getItem(LEAD)))) || .5; } catch (e) { /* private mode */ }
   function button(text, icon, go) { $("play-t").textContent = text; $("play-d").setAttribute("d", icon); $("play").className = go ? "go" : ""; }
@@ -570,7 +570,7 @@
     var p;
     clearTimeout(retry); clearTimeout(stuck);
     sid = Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
-    anchor = base = null; since = late = 0; learned = false;
+    anchor = base = null; heardAt = late = 0; learned = false;
     button("Connecting", "M3 3h14v14H3z");
     audio.src = "/tv/sound?sid=" + sid + "&lead=" + lead.toFixed(2);
     p = audio.play();
@@ -595,21 +595,21 @@
   audio.addEventListener("loadedmetadata", function () { if (base === null) base = audio.currentTime; });
   audio.addEventListener("playing", function () {
     if (!want) return;
-    clearTimeout(stuck); tries = 0; since = since || time();
+    clearTimeout(stuck); tries = 0; heardAt = heardAt || time();
     if (base === null) base = audio.currentTime;
     button("Stop", "M3 3h14v14H3z");
     clearTimeout(again); setTimeout(ask, 300);  // where in the mix does this stream start?
   });
-  audio.addEventListener("waiting", function () { if (want && since) { clearTimeout(stuck); stuck = setTimeout(lost, 12000); } });
+  audio.addEventListener("waiting", function () { if (want && heardAt) { clearTimeout(stuck); stuck = setTimeout(lost, 12000); } });
   audio.addEventListener("error", function () { if (want && audio.getAttribute("src")) lost(); });
   audio.addEventListener("ended", lost);
-  audio.addEventListener("pause", function () { if (want && since && !audio.ended && !audio.error) setTimeout(function () { if (want && audio.paused && !audio.ended && !audio.error) stop(); }, 300); });  // paused from outside: a media key, or the TV itself
+  audio.addEventListener("pause", function () { if (want && heardAt && !audio.ended && !audio.error) setTimeout(function () { if (want && audio.paused && !audio.ended && !audio.error) stop(); }, 300); });  // paused from outside: a media key, or the TV itself
   function heard() {  // the mix time this device plays now, null when it can't be measured
-    if (!want || anchor === null || base === null || audio.paused || audio.readyState < 2 || time() - since < 3) return null;
+    if (!want || anchor === null || base === null || audio.paused || audio.readyState < 2 || time() - heardAt < 3) return null;
     var t = anchor + audio.currentTime - base, off = t - (time() - clock);
     if (!levels || Math.abs(off) > 30) return null;  // this player's clock doesn't describe the stream
     late += (off - late) * (Math.abs(off - late) > .5 ? 1 : .05);
-    if (!learned && time() - since > 8) {
+    if (!learned && time() - heardAt > 8) {
       learned = true; lead = Math.min(3, Math.max(0, lead - late));
       try { localStorage.setItem(LEAD, lead.toFixed(2)); } catch (e) { /* private mode */ }
     }

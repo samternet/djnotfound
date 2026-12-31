@@ -260,10 +260,10 @@ function fitDecks() {
   const box = $("#decks"), show = DECKS.filter((k) => k.d && (wide.matches || k.big));
   const sizes = wide.matches ? [76, 66, 56, 48, 42, 36, 30] : [80, 72, 66, 60, 52, 46, 40, 34, 30, 26];
   box.className = "";
-  show.forEach((k) => k.ttl.style.overflowWrap = "normal");
+  show.forEach((k) => { k.ttl.style.overflowWrap = "normal"; k.ttl.style.webkitLineClamp = ""; });
   const bad = (k) => k.ttl.scrollHeight > k.ttl.clientHeight + 3 || k.ttl.scrollWidth > k.ttl.clientWidth + 1;
-  if (wide.matches) show.forEach((k) => { for (const s of sizes) { if (!k.big && s > 48) continue; k.ttl.style.fontSize = `${s}px`; if (!bad(k)) break; } });
-  else fit: for (const tight of ["", "t1", "t2", "t3"]) for (const s of sizes) {
+  if (wide.matches) show.forEach((k) => { for (const s of sizes) { if (!k.big && s > 48) continue; k.ttl.style.fontSize = `${s}px`; if (!bad(k)) break; } if (bad(k)) k.ttl.style.webkitLineClamp = "none"; });
+  else fit: for (const tight of ["", "all", "t1", "t1 all", "t2", "t2 all", "t3", "t3 all"]) for (const s of !tight.includes("all") ? sizes : tight === "t3 all" ? [34, 30, 26, 22, 20, 18, 16] : [34, 30, 26]) {
     box.className = tight;
     show.forEach((k) => k.ttl.style.fontSize = `${s}px`);
     if (box.scrollHeight <= box.clientHeight && !show.some(bad)) break fit;

@@ -6,6 +6,8 @@ What changed in each version, newest first.
 
 - The settings button on the DJ page is a gear
 - The settings show which version is running, with a link to its GitHub page
+- On phones, the square on the stop button is in the middle
+- Long song titles on the decks are shown in full
 
 ## 1.2.4
 

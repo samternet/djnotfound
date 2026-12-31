@@ -88,7 +88,7 @@ body:not(.on) #skip { background: var(--soft); color: var(--ink); }
 .st { flex: 1; min-width: 0; font-weight: 600; color: var(--hot2); }
 .mt { flex: 1; min-width: 0; }
 .mt b, .mt small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mt b { font-size: 18px; }
+.mt b { font-size: 18px; line-height: 1.2; white-space: normal; overflow-wrap: anywhere; }
 .more { margin-right: -10px; }
 .body { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .ttl { font-size: 56px; line-height: .95; text-wrap: balance; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; padding-bottom: .14em; margin-bottom: -.08em; }
@@ -129,6 +129,7 @@ body:not(.on) #skip { background: var(--soft); color: var(--ink); }
 .on #power .off, body:not(.on) #power .on { display: none; }
 body:not(.on) #power { background: var(--hot); color: var(--bg); font-size: 19px; }
 body:not(.on) #power span::after { content: "Listen"; }
+.on #power span { display: none; }  /* an empty label still takes the gap beside the square */
 /* a small screen or a mix: everything moves closer */
 .mixing .body, .mixing .deck { gap: 7px; }
 .mixing .facts { display: none; }
@@ -143,6 +144,10 @@ body:not(.on) #power span::after { content: "Listen"; }
 #decks.t2 :is(.wave, .facts) { display: none; }
 #decks.t3 :is(.wave, .facts, .by) { display: none; }
 #decks.t3 .ttl { -webkit-line-clamp: 2; line-height: 1.12; padding: 0; }
+#decks:is(.t1, .t2, .t3) .mt b { font-size: 15px; }
+/* a very long title: as many lines as it needs */
+#decks.all { overflow-y: auto; scrollbar-width: none; }
+#decks.all .ttl { -webkit-line-clamp: none; }
 
 #mini { display: flex; align-items: center; gap: 12px; padding: 5px 10px 5px var(--side); background: var(--card); }
 #mini-t { flex: 1; min-width: 0; min-height: 44px; text-align: left; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -255,6 +260,7 @@ input[type=checkbox] { width: 28px; height: 28px; margin: 0; flex: none; accent-
   #top { grid-area: top; padding: 0; }
   #transport { grid-area: play; padding: 0; }
   #transport button { flex: none; min-height: 48px; font-size: 17px; }
+  .on #power span { display: inline; }
   .on #power span::after { content: "Stop"; }
   #skip { order: 3; padding: 0 20px; }
   nav, #mini { display: none; }

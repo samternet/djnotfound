@@ -55,6 +55,16 @@ async def main():
     assert await sign(c, "long enough") == 403 and await sign(c, "from the settings") == 303
     config.DJ_PASSWORD = ""
 
+    d = browser()
+    assert (await d.get("/stream.mp3?key=")).status_code == 401, "no key set, no way in"
+    config.STREAM_KEY = "speaker-key"
+    assert (await d.get("/stream.mp3?key=speaker-key")).text == "INSIDE"
+    for path in ("/stream.mp3", "/stream.mp3?key=", "/stream.mp3?key=wrong", "/api/state?key=speaker-key", "/api/prefs?key=speaker-key"):
+        assert (await d.get(path)).status_code == 401, path
+    assert (await d.post("/api/skip?key=speaker-key")).status_code == 401
+    assert (await d.post("/stream.mp3?key=speaker-key")).status_code == 401
+    config.STREAM_KEY = ""
+
     os.unlink(os.path.join(config.DATA_DIR, "login.json"))
     assert (await b.get("/api/state")).status_code == 401 and "The same again" in (await b.get("/")).text
     assert await sign(b, "the second one", "the second one") == 303

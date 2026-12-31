@@ -5,6 +5,7 @@ What changed in each version, newest first.
 ## Next
 
 - A new colour shows on guests' phones within a second
+- Speakers and Home Assistant can play the stream with a key instead of the password, `STREAM_KEY`
 
 ## 1.1.0
 

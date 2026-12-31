@@ -105,6 +105,12 @@ def _page(note: str = "", status: int = 200) -> HTMLResponse:
     return HTMLResponse(paint(PAGE).replace("NOTE", html.escape(note)).replace("FIELDS", fields), status_code=status, headers={"Cache-Control": "no-store"})
 
 
+def _speaker(request: Request) -> bool:
+    """A speaker with the stream key. It can listen and nothing else."""
+    return (bool(config.STREAM_KEY) and request.scope["path"] == "/stream.mp3" and request.method in ("GET", "HEAD")
+            and hmac.compare_digest(request.query_params.get("key", "").encode(), config.STREAM_KEY.encode()))
+
+
 def guard(app):
     async def check(scope, receive, send):
         if scope["type"] != "http" or scope["path"] == "/api/health":
@@ -112,6 +118,8 @@ def guard(app):
         request = Request(scope, receive)
         if scope["path"] == "/login" and scope["method"] == "POST":
             return await (await _login(request))(scope, receive, send)
+        if _speaker(request):
+            return await app(scope, receive, send)
         cookie = token()
         if cookie and hmac.compare_digest(request.cookies.get(COOKIE, "").encode(), cookie.encode()):
             return await (RedirectResponse("/", 303) if scope["path"] == "/login" else app)(scope, receive, send)

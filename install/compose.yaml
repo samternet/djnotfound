@@ -36,6 +36,7 @@ services:
       IMPORTS_DIR: /imports
       EXTRAS: ${COMPOSE_PROFILES:-}
       DJ_PASSWORD: ${DJ_PASSWORD:-}
+      STREAM_KEY: ${STREAM_KEY:-}
       PARTY_URL: ${PARTY_URL:-http://localhost:${GUEST_PORT:-9160}}
       PARTY_HOST: dj-party
       HOME_PORT: ${GUEST_PORT:-9160}

@@ -18,6 +18,8 @@ IMPORTS_DIR = os.environ.get("IMPORTS_DIR", os.path.join(DATA_DIR, "imports"))
 IMPORTER_URL = os.environ.get("IMPORTER_URL", "http://yt-importer:9200")
 # A password for the DJ page ("" = none). The guests' page has the party code instead.
 DJ_PASSWORD = os.environ.get("DJ_PASSWORD", "")
+# Plays /stream.mp3?key=... without the password, for speakers that can't sign in ("" = off). Opens nothing else.
+STREAM_KEY = os.environ.get("STREAM_KEY", "")
 IMPORTS_ENABLED = "youtube" in os.environ.get("EXTRAS", "").replace(" ", "").split(",")
 # Party requests: guests' own page (the requests container) reaches the DJ only at PARTY_HOST:PARTY_PORT
 PARTY_URL = os.environ.get("PARTY_URL", "http://localhost:9160").rstrip("/")  # what the QR code opens

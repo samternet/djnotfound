@@ -33,6 +33,10 @@ The first start downloads the app, about 350 MB. Then the DJ studies your songs,
 
 Find your computer's address (Windows: run `ipconfig` and look for "IPv4 Address", such as `192.168.1.50`). On the same Wi-Fi, open `http://192.168.1.50:9150`. If it doesn't open, allow Docker through your computer's firewall for private networks.
 
+## Play on a speaker
+
+A smart speaker, or Home Assistant, can't type the password. Set `STREAM_KEY` in `.env` to a long random key of letters and numbers, and run `docker compose up -d`. Then give the speaker `http://192.168.1.50:9150/stream.mp3?key=your-key`. Whoever has the key can listen, but can't control the DJ.
+
 ## Guests and the TV
 
 Start a party on the DJ page. Guests scan the QR code, or type the code shown on the DJ page, and then give their name. For the TV, open `http://192.168.1.50:9160/tv` and allow the screen on the DJ page.

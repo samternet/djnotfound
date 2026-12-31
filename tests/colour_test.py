@@ -21,7 +21,7 @@ assert C.shades(C.ORANGE) == {}
 print("ok: every pick can be read")
 
 known = {*C.PLAIN, *C.BRIGHT, C.ORANGE, "#ffd166"}  # the last one is confetti
-for f in glob.glob(f"{ROOT}/requests/web/*.*") + [f"{ROOT}/web/style.css", f"{ROOT}/web/index.html", f"{ROOT}/app/login.py"]:
+for f in [f for f in glob.glob(f"{ROOT}/requests/web/*.*") if not f.endswith(".png")] + [f"{ROOT}/web/style.css", f"{ROOT}/web/index.html", f"{ROOT}/app/login.py"]:
     with open(f, encoding="utf-8") as x:
         assert not (odd := set(re.findall(r"#[0-9a-f]{6}", x.read())) - known), (f, odd)
 print("ok: every colour follows the pick")

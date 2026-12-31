@@ -20,7 +20,7 @@ def ask(p, op, who, addr="home", **kw):
 def later(s):
     """The party's clock, s seconds ahead."""
     real = P.time
-    P.time = types.SimpleNamespace(time=lambda: real.time() + s)
+    P.time = types.SimpleNamespace(time=lambda: real.time() + s, localtime=real.localtime, mktime=real.mktime)
     try:
         yield
     finally:

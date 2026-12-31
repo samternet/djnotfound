@@ -15,11 +15,12 @@ import time
 from urllib.parse import parse_qs
 
 from starlette.requests import Request
-from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse
+from starlette.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 
 from . import config
 
 WRONG, WRONG_ALL, WRONG_S = 10, 100, 300  # wrong passwords in this time from one address (or a browser that signed in before), and from all the others
+KEEP = 90 * 86400   # a browser stays signed in this long after it last opened the page
 YEAR = 365 * 86400
 COOKIE, KNOWN = "dj", "dj-known"  # KNOWN marks a browser that signed in before: others' wrong passwords can't lock it out
 SHORTEST = 8
@@ -35,29 +36,45 @@ def _hash(password: str, salt: str) -> str:
     return hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), n=2**14, r=8, p=1).hex()
 
 
+class Damaged(Exception):
+    """login.json can't be read. Nobody gets in, and nobody can choose a new password from the page either."""
+
+
 def _saved() -> dict | None:
     """The chosen password's salt and hash, or None before anybody chose one."""
     try:
         with open(_path("login.json")) as f:
-            return json.load(f)
+            d = json.load(f)
+        if len(bytes.fromhex(d["salt"])) == 16 and len(bytes.fromhex(d["hash"])) == 64:
+            return d
     except FileNotFoundError:
         return None
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    raise Damaged
 
 
-def _choose(password: str) -> bool:
-    """False if somebody else was first."""
-    salt = secrets.token_hex(16)
-    data = json.dumps({"salt": salt, "hash": _hash(password, salt)})
+def _write(name: str, data: str, over: bool = False) -> bool:
+    """Whole or not at all. False if the file is there already, unless over."""
     temp = _path(f"login.{secrets.token_hex(4)}")
     with open(os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
         f.write(data)
+    if over:
+        os.replace(temp, _path(name))
+        return True
     try:
-        os.link(temp, _path("login.json"))  # whole or not at all, and never over an existing one
+        os.link(temp, _path(name))
         return True
     except FileExistsError:
         return False
     finally:
         os.unlink(temp)
+
+
+def _choose(password: str) -> bool:
+    """False if somebody else was first."""
+    salt = secrets.token_hex(16)
+    return _write("login.json", json.dumps({"salt": salt, "hash": _hash(password, salt)}))
 
 
 def _right(password: str) -> bool:
@@ -73,15 +90,19 @@ def token() -> str | None:
     return _sign(secret) if secret else None
 
 
-def _sign(text: str) -> str:
-    path = _path("login.key")
+def _key() -> str:
     try:
-        with open(path) as f:
-            key = f.read()
-    except FileNotFoundError:
-        key = secrets.token_hex(32)
-        with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
-            f.write(key)
+        with open(_path("login.key")) as f:
+            return f.read()
+    except (FileNotFoundError, UnicodeDecodeError):
+        return ""
+
+
+def _sign(text: str) -> str:
+    key = _key()
+    if len(key) != 64:  # none yet, or a damaged one
+        _write("login.key", secrets.token_hex(32), over=bool(key) or os.path.exists(_path("login.key")))
+        key = _key()
     return hmac.new(key.encode(), text.encode(), hashlib.sha256).hexdigest()
 
 
@@ -113,8 +134,38 @@ def _speaker(request: Request) -> bool:
             and hmac.compare_digest(request.query_params.get("key", "").encode(), config.STREAM_KEY.encode()))
 
 
+def _keep(send, request: Request):
+    """Starts the browser's 90 days again, whenever it opens the page."""
+    async def out(m):
+        if m["type"] == "http.response.start":
+            r = Response()
+            r.set_cookie(COOKIE, token(), max_age=KEEP, httponly=True, samesite="lax", secure=_https(request))
+            m = {**m, "headers": [*m.get("headers", []), *(h for h in r.raw_headers if h[0] == b"set-cookie")]}
+        await send(m)
+    return out
+
+
+def _https(request: Request) -> bool:
+    return request.headers.get("x-forwarded-proto") == "https"
+
+
+async def _logout(request: Request) -> Response:
+    """Signs this browser out, or with ?all=1 every one of them."""
+    if request.query_params.get("all") == "1":
+        _write("login.key", secrets.token_hex(32), over=True)
+    r = JSONResponse({"ok": True})
+    r.delete_cookie(COOKIE, httponly=True, samesite="lax", secure=_https(request))
+    return r
+
+
 def guard(app):
     async def check(scope, receive, send):
+        try:
+            await inner(scope, receive, send)
+        except Damaged:
+            await PlainTextResponse("The password file login.json is damaged. Delete it from the DJ's data folder (/data), then open this page and choose a new password.", 503)(scope, receive, send)
+
+    async def inner(scope, receive, send):
         if scope["type"] != "http" or scope["path"] == "/api/health":
             return await app(scope, receive, send)
         request = Request(scope, receive)
@@ -124,6 +175,10 @@ def guard(app):
             return await app(scope, receive, send)
         cookie = token()
         if cookie and hmac.compare_digest(request.cookies.get(COOKIE, "").encode(), cookie.encode()):
+            if scope["path"] == "/logout" and scope["method"] == "POST":
+                return await (await _logout(request))(scope, receive, send)
+            if scope["path"] == "/":
+                send = _keep(send, request)
             return await (RedirectResponse("/", 303) if scope["path"] == "/login" else app)(scope, receive, send)
         r = _page() if scope["path"] in ("/", "/login") else JSONResponse({"ok": False, "reason": "Sign in first"}, status_code=401)
         await r(scope, receive, send)
@@ -173,6 +228,6 @@ async def _login(request: Request):
             _wrong.remove(mine)
     r = RedirectResponse("/", 303)
     known = known or secrets.token_hex(8)
-    for name, value in ((COOKIE, token()), (KNOWN, f"{known}.{_sign(f'known {known}')}")):
-        r.set_cookie(name, value, max_age=YEAR, httponly=True, samesite="lax", secure=request.headers.get("x-forwarded-proto") == "https")
+    for name, value, age in ((COOKIE, token(), KEEP), (KNOWN, f"{known}.{_sign(f'known {known}')}", YEAR)):
+        r.set_cookie(name, value, max_age=age, httponly=True, samesite="lax", secure=_https(request))
     return r

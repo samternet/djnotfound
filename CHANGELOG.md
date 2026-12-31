@@ -2,6 +2,16 @@
 
 What changed in each version, newest first.
 
+## 1.2.4
+
+- Sign out, or sign out every browser, in App settings. A browser stays signed in for 90 days after it last opened the page
+- A damaged password file shows what to do instead of an error on every page
+- Rescan works while a scan is running, and a scan that fails no longer shows as running
+- A cover that was only half made is no longer shown
+- Opening another mix note no longer throws away the one you are writing
+- The add button works again after a song couldn't be added
+- Every part is built from fixed versions, and each release runs all tests first
+
 ## 1.2.3
 
 - Songs you move or rename keep their genre fixes, section fixes, stems and history

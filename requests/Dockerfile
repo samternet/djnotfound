@@ -1,5 +1,5 @@
 # The guests' song request page. Reaches only the DJ's guest functions; no music, no database.
-FROM python:3.12-slim
+FROM python:3.12.16-slim-trixie@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
 RUN pip install --no-cache-dir "starlette>=0.37,<2" "uvicorn>=0.29,<1" "httpx>=0.27,<1"
 WORKDIR /srv
 COPY server.py door.py ./

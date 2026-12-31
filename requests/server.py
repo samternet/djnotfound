@@ -50,7 +50,7 @@ class Limit:
         now = time.monotonic()
         if len(self.hits) > 5000:
             self.hits = {k: v for k, v in self.hits.items() if now - v[0] < self.s}
-            if len(self.hits) > 5000:
+            if len(self.hits) > 5000 and key not in self.hits:  # who is here already goes on
                 return False
         t, c = self.hits.get(key, (now, 0))
         if now - t >= self.s:

@@ -86,6 +86,29 @@ async def main():
     assert [await sign(b, "nope") for _ in range(11)] == [403] * 10 + [429], "it can't guess for ever either"
     login._wrong.clear()
     assert [await sign(at(f"1.1.{i // 9}.{i % 9}"), "nope") for i in range(101)] == [403] * 100 + [429], "100 from everybody"
+    login._wrong.clear()
+
+    e, f = browser(), browser()
+    assert await sign(e, "the second one") == 303 and await sign(f, "the second one") == 303
+    assert "dj=" in (await e.get("/")).headers["set-cookie"] and "set-cookie" not in (await e.get("/api/state")).headers, "opening the page keeps it signed in"
+    assert (await browser().post("/logout")).status_code == 401
+    assert (await e.post("/logout")).json()["ok"] and (await e.get("/api/state")).status_code == 401 and (await f.get("/api/state")).status_code == 200
+    assert (await f.post("/logout?all=1")).json()["ok"] and await sign(e, "the second one") == 303
+    assert (await f.get("/api/state")).status_code == 401
+
+    path = os.path.join(config.DATA_DIR, "login.json")
+    good = open(path).read()
+    for bad in ("", good[:40], "{}", "[]", '{"salt": "", "hash": ""}'):
+        open(path, "w").write(bad)
+        for b2 in (e, browser()):
+            r = await b2.get("/")
+            assert r.status_code == 503 and "damaged" in r.text, "nobody gets in"
+            assert await sign(b2, "a new password", "a new password") == 503 and open(path).read() == bad, "and nobody can choose"
+        assert (await e.get("/api/health")).text == "INSIDE"
+    open(path, "w").write(good)
+    assert (await e.get("/api/state")).status_code == 200
+    open(os.path.join(config.DATA_DIR, "login.key"), "w").write("")
+    assert (await e.get("/api/state")).status_code == 401 and await sign(e, "the second one") == 303, "a damaged key is made again"
     print("ALL OK")
 
 

@@ -1,5 +1,5 @@
 # The DJ: analyses the music folder and streams a live, beat-matched DJ mix on :9150
-FROM python:3.12-slim
+FROM python:3.12.16-slim-trixie@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
 
 # ffmpeg: decoding every format (mp3, m4a/aac, alac, flac, opus, ogg, wav...), Rubber Band
 # time-stretch, MP3 encoding of the live stream

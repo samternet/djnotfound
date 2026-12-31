@@ -8,7 +8,7 @@ on:
         description: Version to release, such as 1.1.1. Leave empty to only test.
         default: ""
       fresh:
-        description: Build every part again, with the newest versions of what is inside (about 20 minutes)
+        description: Build every part again, with newer versions of the programs inside (about 20 minutes)
         type: boolean
         default: false
 permissions:
@@ -24,25 +24,30 @@ env:
 jobs:
   small:  # the DJ, the guests' page and the YouTube part
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     outputs:
       stems: ${{ steps.plan.outputs.stems }}
       tags: ${{ steps.plan.outputs.tags }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Check the version number
         if: inputs.version != ''
         run: '[[ "$VERSION_IN" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]'
-      - uses: docker/login-action@v4
+      - name: Test the code
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg
+          pip install -q -r requirements.txt httpx opencv-python-headless
+          tests/all.sh
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/setup-buildx-action@v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
       - name: See which parts changed
         id: plan
         run: .github/scripts/plan.sh >> "$GITHUB_OUTPUT"
-      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1  # v4.4.0
         if: steps.plan.outputs.small != ''
       - name: Build them for PCs and Macs
         if: steps.plan.outputs.small != ''
@@ -74,7 +79,7 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.small.outputs.stems) }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Make room
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; df -h /
       - name: Build
@@ -93,8 +98,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: docker/login-action@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}

@@ -203,6 +203,7 @@ class Library:
         self._mt_full_at = 0.0
         self._stop = threading.Event()
         self._wake = threading.Event()
+        self._scan_asked = False
         self._sound_cache: dict[int, tuple[float, dict, np.ndarray]] = {}
         self._genre_sig = None
         self.genre_summary: dict = {}
@@ -313,18 +314,22 @@ class Library:
                 pass
 
     def request_scan(self):
-        self.last_scan = 0.0
+        self._scan_asked = True  # also during a scan: the next one follows it
         self._wake.set()
 
     def _scan_loop(self):
         while not self._stop.is_set():
-            if time.time() - self.last_scan > config.RESCAN_HOURS * 3600:
+            if self._scan_asked or time.time() - self.last_scan > config.RESCAN_HOURS * 3600:
+                self._scan_asked = False
                 try:
                     self.scan()
                 except Exception:  # noqa: BLE001
                     log.exception("scan failed")
+                finally:
+                    self.scanning = False
                 self.last_scan = time.time()
-            self._wake.wait(60)
+            if not self._scan_asked:
+                self._wake.wait(60)
             self._wake.clear()
 
     def scan(self):
@@ -951,7 +956,7 @@ class Library:
         c = self.candidates()
         if not spec or spec.get("type") in (None, "all"):
             return c
-        v = (spec.get("value") or "")
+        v = str(spec.get("value") or "")
         if spec["type"] in ("family", "genre"):  # "genre" = old saved setting (a raw tag): mapped to its family
             fs = G.family_from_label(v)
             if not fs:
@@ -1090,7 +1095,7 @@ class Library:
         """The listener's genre for a song ("house/deep"...; "" removes it): applied at once, kept for later sorts.
         Returns the new label, or None for an unknown genre."""
         fs = G.family_from_label(value) if value else None
-        if value and not fs:
+        if value and (not fs or fs[1] and fs not in G.STYLES):
             return None
         with self.lock:
             if fs:

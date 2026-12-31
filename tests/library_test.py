@@ -105,6 +105,36 @@ def main():
     assert len(ids(lib)) == n - 1 and "T6" not in ids(lib)
     print("ok  an empty music folder doesn't empty the library, one missing song goes")
 
+    n = []
+
+    def scan():  # asked again in the middle of a scan, then a scan that fails
+        n.append(1)
+        lib.scanning = True
+        if len(n) == 1:
+            lib.request_scan()
+        else:
+            lib._stop.set()
+            raise RuntimeError("made up")
+    real, lib.scan = lib.scan, scan
+    lib._scan_loop()
+    lib.scan = real
+    assert len(n) == 2 and not lib.scanning
+    print("ok  a rescan asked for during a scan follows it, and a failed one ends")
+
+    from app import server
+    real, out = subprocess.run, f"{D}/data/art/9.jpg"
+
+    def slow(cmd, **kw):  # ffmpeg is stopped halfway through the picture
+        open(cmd[-1], "w").write("half")
+        raise subprocess.TimeoutExpired(cmd, 20)
+    subprocess.run = slow
+    assert not server._cover_for(M + "/C/3 live.mp3", out) and not os.listdir(f"{D}/data/art")
+    subprocess.run = real
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=red:s=600x600", "-frames:v", "1", M + "/C/cover.jpg"], check=True)
+    assert server._cover_for(M + "/C/3 live.mp3", out) and os.listdir(f"{D}/data/art") == ["9.jpg"]
+    assert lib.set_genre_fix(was["T5"], "house/rubbish") is None and lib.set_genre_fix(was["T5"], "house/deep") == "Deep House"
+    print("ok  covers are whole or not there; odd genres are refused")
+
     keep = was["T5"]
     for f in (f"{keep}.json", f"{was['T6']}.vocals.opus", f"{was['T6']}.json", "_status.json", "notes.txt"):
         open(f"{S}/{f}", "w").write("x" * 1000)

@@ -7,6 +7,7 @@ import glob
 import json
 import logging
 import os
+import secrets
 import socket
 import subprocess
 import time
@@ -210,7 +211,14 @@ async def reshuffle(request: Request):
 
 
 async def settings(request: Request):
-    body = await request.json()
+    try:
+        body = await request.json()
+        pool = body.get("pool")
+        if pool is not None and not (isinstance(pool, dict) and pool.get("type") in ("all", "family", "genre", "folder")
+                                     and isinstance(pool.get("value") or "", str)):
+            raise ValueError
+    except (ValueError, AttributeError):
+        return JSONResponse({"ok": False, "reason": "bad request"}, status_code=400)
     return JSONResponse(dj.configure(mode=body.get("mode"), pool=body.get("pool"), beat_only=body.get("beat_only"),
                                      length=body.get("length")))
 
@@ -379,6 +387,21 @@ async def imports(request: Request):
 
 
 def _cover_for(path: str, out: str) -> bool:
+    """The song's cover as the file out: whole, or not at all."""
+    temp = f"{out[:-4]}.{secrets.token_hex(4)}.tmp.jpg"
+    try:
+        if not _cover(path, temp) or not os.path.getsize(temp):
+            return False
+        os.replace(temp, out)
+        return True
+    except subprocess.TimeoutExpired:
+        return False
+    finally:
+        with contextlib.suppress(OSError):
+            os.remove(temp)
+
+
+def _cover(path: str, out: str) -> bool:
     d = os.path.dirname(path)
     for name in ("cover", "folder", "front", "album", "Cover", "Folder", "Front"):
         for ext in ("jpg", "jpeg", "png", "webp"):
@@ -500,7 +523,7 @@ async def genre_fix(request: Request):
         label = G.label(*fs) if fs else None
     else:
         label = await asyncio.to_thread(lib.set_genre_fix, tid, value)
-    if label is None:
+    if label is None:  # also a style that the family doesn't have
         return JSONResponse({"ok": False, "reason": "unknown genre"}, status_code=400)
     fs = G.family_from_label(value) if value else None
     if fs:  # show it on the decks right away

@@ -519,6 +519,7 @@ function openNote(li) {
     <p class="warn" hidden></p><div class="two"><button type="button" class="soft no-save">Cancel</button><button class="main">Save</button></div></form>`);
   li.querySelector("textarea").focus();
 }
+const noteDirty = () => { const t = $("#history textarea"); return !!t && t.value !== t.defaultValue; };
 function closeNote() { noteOpen = null; histKey = ""; renderHistory(histItems); }
 const postNote = async (mid, note, rating) => {
   const r = await fetch(`/api/mix/${encodeURIComponent(mid)}/note`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ note, rating }) });
@@ -548,7 +549,7 @@ $("#history").addEventListener("submit", async (e) => {
 $("#history").addEventListener("click", (e) => {
   const li = e.target.closest("li[data-mid]"), b = e.target.closest("button");
   if (!li || !b) return;
-  if (b.classList.contains("nt")) { const mid = li.dataset.mid; if (noteOpen) closeNote(); openNote($(`#history li[data-mid="${CSS.escape(mid)}"]`)); }
+  if (b.classList.contains("nt")) { const mid = li.dataset.mid; if (noteOpen) { if (noteDirty()) return flash("Save or cancel the note you are writing first."); closeNote(); } openNote($(`#history li[data-mid="${CSS.escape(mid)}"]`)); }
   else if (b.dataset.r) rateMix(li, +b.dataset.r);
   else if (b.classList.contains("no-save")) closeNote();
 });
@@ -644,6 +645,9 @@ $("#to-app").onclick = async () => {
   calmLeft();
   paintLeft(await fetch("/api/leftovers").then((r) => r.json()).catch(() => ({})));
 };
+const signOut = async (q) => { const r = await post(`/logout${q}`, {}); if (r.ok) location.reload(); else flash("That didn't work. Try again."); };
+$("#out").onclick = () => signOut("");
+$("#out-all").onclick = () => signOut("?all=1");
 let leftT = 0;
 const calmLeft = () => { clearTimeout(leftT); leftT = 0; $("#left-go").textContent = "Delete these files"; };
 const gb = (b) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(b / 1e6))} MB`);
@@ -885,12 +889,13 @@ async function search() {
 async function addSong(id, title) {
   const r = await post("/api/queue", { op: "add", id });
   if (r.queue) { queueIds = r.queue; renderResults(); }
-  flash(r.note || (r.queue ? `Added: ${title}` : "Couldn't add that song"));
+  flash(r.note || (r.queue ? `Added: ${title}` : r.reason || "Couldn't add that song"));
+  return !!r.queue;
 }
 $("#results").addEventListener("click", (e) => {
   const li = e.target.closest("li"), b = e.target.closest("button"), t = li && libResults.find((x) => x.id === +li.dataset.id);
   if (!t || !b) return;
-  if (b.classList.contains("add")) { b.disabled = true; addSong(t.id, t.title); } else openSong({ ...t, tid: t.id });
+  if (b.classList.contains("add")) { b.disabled = true; addSong(t.id, t.title).then((ok) => { if (!ok) b.disabled = false; }); } else openSong({ ...t, tid: t.id });
 });
 const ytLink = (u) => /^(https?:\/\/)?([\w-]+\.)*(youtube\.com|youtu\.be)\//i.test(u);
 const isList = (u) => /[?&]list=(?!RD(?!CLAK))[\w-]{10,}/.test(u);  // same rule as list_id() in app/imports.py

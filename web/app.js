@@ -489,6 +489,7 @@ function render(raw) {
   if (lib !== libShown) $("#lib").innerHTML = libShown = lib;
   renderHistory(s.history);
   setText($("#set-stats"), s.running ? `${s.set_tracks} songs, ${Math.round(s.heard / 60)} min` : "");
+  if (s.notice && s.notice.at !== noticed) { noticed = s.notice.at; flash(s.notice.text); }
   renderParty(s);
   renderLine(s);
   refitLibrary(s);
@@ -640,6 +641,27 @@ $("#to-app").onclick = async () => {
   $("#vpn-said").textContent = "";
   $("#setdlg").close();
   openDlg($("#appdlg"));
+  calmLeft();
+  paintLeft(await fetch("/api/leftovers").then((r) => r.json()).catch(() => ({})));
+};
+let leftT = 0;
+const calmLeft = () => { clearTimeout(leftT); leftT = 0; $("#left-go").textContent = "Delete these files"; };
+const gb = (b) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(b / 1e6))} MB`);
+function paintLeft(r) {  // separated parts (stems) of songs that left the library
+  const d = r.done;
+  $("#left-box").hidden = !r.songs && !d;
+  $("#left-go").hidden = !r.songs;
+  $("#left-said").textContent = (d ? `${gb(d.bytes)} freed. ${d.failed ? `${d.failed} files couldn't be deleted. ` : ""}` : "")
+    + (r.songs ? `Files for stem mixes from ${r.songs.toLocaleString()} ${r.songs === 1 ? "song that is" : "songs that are"} no longer in your library take up ${gb(r.bytes)}.` : "");
+}
+$("#left-go").onclick = async () => {  // a second tap confirms
+  if (!leftT) { $("#left-go").textContent = "Tap again to delete them for good"; leftT = setTimeout(calmLeft, 4000); return; }
+  calmLeft();
+  $("#left-go").disabled = true;
+  $("#left-said").textContent = "Deleting. This can take a few minutes.";
+  const r = await post("/api/leftovers", {});
+  $("#left-go").disabled = false;
+  if (r.ok) paintLeft(r); else $("#left-said").textContent = "That didn't work. Try again.";
 };
 document.querySelectorAll("#appdlg .seg").forEach((g) => (g.onclick = (e) => { const b = e.target.closest("button"); if (b) setPref({ [g.dataset.p]: JSON.parse(b.dataset.v) }); }));
 $("#vpn-on").onchange = (e) => setPref({ vpn: e.target.checked });
@@ -686,7 +708,7 @@ function askDelete(title, yt) {
 async function deleteSong(id, title) {
   if (!(await askDelete(title, isImport(id)))) return false;
   const r = await post(`/api/track/${id}/delete`, {});
-  if (!r || !r.ok) { flash("Couldn't delete that song"); return false; }
+  if (!r || !r.ok) { flash((r && r.reason) || "Couldn't delete that song"); return false; }
   flash(r.when === "later" ? `"${title}" will be deleted after it finishes` : r.youtube ? `"${title}" deleted` : `"${title}" moved to .dj-trash`);
   return true;
 }
@@ -966,6 +988,7 @@ $("#q-clear").onclick = () => queueOp({ op: "clear" });
 // ------------------------------------------------------------ party: guests ask for songs on their own page (app/party.py)
 // Opened at home: guests get the home address, as in the QR code (Party.home_url in app/party.py)
 const HOME = /^(192\.168|10\.\d+|172\.(1[6-9]|2\d|3[01]))\.\d+\.\d+$/.test(location.hostname) && `${location.hostname}:9160`;
+let noticed = 0;  // the last message from the DJ that was shown
 let lastPtKey = "", ptUrl = "", ptQr = "", ptEndT = 0;
 const PT_DONE = { block: "Blocked. Tap New code in Party, so this phone can't come back as somebody else.", new_code: "New code. Guests who are in stay in." };
 const partyOp = async (op, id) => { const r = await post("/api/party", { op, id }); if (r && r.ok === false) flash(r.reason); else if (r && r.ok && PT_DONE[op]) flash(PT_DONE[op]); return r; };

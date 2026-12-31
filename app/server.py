@@ -161,7 +161,8 @@ offsets: dict[str, float] = {}
 
 
 async def state(request: Request):
-    return JSONResponse(await asyncio.to_thread(dj.state, _float(request.query_params.get("off"))))
+    s = await asyncio.to_thread(dj.state, _float(request.query_params.get("off")))
+    return JSONResponse({**s, "notice": notice} if notice and time.time() - notice["at"] < 30 else s)
 
 
 async def sync(request: Request):
@@ -522,9 +523,20 @@ async def delete_track(request: Request):
     res = await asyncio.to_thread(lib.delete_song, tid, _on_deck(tid))
     if res is None:
         return JSONResponse({"ok": False, "reason": "unknown song"}, status_code=404)
+    if res == "failed":
+        return JSONResponse({"ok": False, "reason": f"Couldn't delete that song: {lib.trash_failed.get(tid)}"})
     if tid in dj.queue:
         dj.queue[:] = [q for q in dj.queue if q != tid]
     return JSONResponse({"ok": True, "when": res})
+
+
+notice: dict = {}  # something to tell the host later on: {"at", "text"}
+
+
+async def leftovers(request: Request):
+    """Stems of songs that left the library. GET: how many and how much; POST deletes them."""
+    done = await asyncio.to_thread(lib.clear_leftovers) if request.method == "POST" else {}
+    return JSONResponse({"ok": True, **await asyncio.to_thread(lib.leftovers), **({"done": done} if done else {})})
 
 
 async def _trash_loop():
@@ -534,7 +546,9 @@ async def _trash_loop():
         for tid in list(lib.trash_pending):
             if not _on_deck(tid):
                 try:
-                    await asyncio.to_thread(lib.trash_now, tid)
+                    title = (await asyncio.to_thread(lib.track, tid) or {}).get("title")
+                    if not await asyncio.to_thread(lib.trash_now, tid):
+                        notice.update(at=time.time(), text=f"Couldn't delete {title}: {lib.trash_failed.get(tid)}")
                 except Exception:  # noqa: BLE001
                     log.exception("trash: song %d", tid)
 
@@ -554,6 +568,7 @@ routes = [
     Route("/api/settings", settings, methods=["POST"]),
     Route("/api/prefs", settings_page, methods=["GET", "POST"]),
     Route("/api/vpn/test", vpn_test, methods=["POST"]),
+    Route("/api/leftovers", leftovers, methods=["GET", "POST"]),
     Route("/api/rescan", rescan, methods=["POST"]),
     Route("/api/facets", facets),
     Route("/api/tracks", tracks),

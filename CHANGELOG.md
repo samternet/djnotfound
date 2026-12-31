@@ -2,6 +2,15 @@
 
 What changed in each version, newest first.
 
+## 1.2.3
+
+- Songs you move or rename keep their genre fixes, section fixes, stems and history
+- A new song no longer gets the genre fix or cover of a deleted one
+- A deleted song you put back in the music folder is found again
+- If a song can't be deleted, the page says why
+- An empty or missing music folder no longer empties a small library
+- App settings shows how much room stem files of songs that left take up, and can delete them
+
 ## 1.2.2
 
 - A song whose file is missing or damaged is left out, and another one plays instead of silence

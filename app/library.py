@@ -20,6 +20,7 @@ import numpy as np
 from . import config
 from . import genres as G
 from .analysis import ANALYSIS_VERSION, SHOW_LABEL, analyze, map_sections, regrid, relabel
+from .imports import ID0 as IMPORT_ID
 from .imports import WORK, Imports, is_import
 
 log = logging.getLogger("dj.library")
@@ -55,6 +56,12 @@ CREATE TABLE IF NOT EXISTS genre_fix (
 """
 MAP_LABELS = ("intro", "groove", "build", "drop", "breakdown", "outro", "verse", "chorus", "bridge", "break", "full")
 DJ_LABELS = ("intro", "groove", "build", "drop", "full", "breakdown", "outro")  # what a section can be corrected to
+
+
+def _song_no(name: str) -> int | None:
+    """The song's number in a file name such as 123.map.json."""
+    n = name.split(".", 1)[0]
+    return int(n) if n.isdecimal() and n.isascii() and int(n) < IMPORT_ID else None
 
 
 def _connect() -> sqlite3.Connection:
@@ -201,9 +208,30 @@ class Library:
         self.genre_summary: dict = {}
         # songs deleted from the page go to MUSIC_DIR/.dj-trash once off the decks; hidden from planner and scans
         self.trash_pending: set[int] = set(self.get_setting("trash_pending", []) or [])
-        self.trashed: set[str] = set(self.get_setting("trashed_paths", []) or [])
+        self.trashed: set[str] = set()  # paths of songs deleted since the last scan began
+        self.trash_failed: dict[int, str] = {}  # songs that could not be deleted -> why
+        self._left: tuple = (0.0, None)  # leftovers(), and when it was worked out
         self.analysis_wake = threading.Event()
         self.imports = Imports(self)  # YouTube songs: never in the tracks table
+
+    def _new_ids(self, n: int) -> list[int]:
+        """Numbers for n new songs. Never one that another song had: corrections, covers and stems are kept by number."""
+        last = self.get_setting("last_id")
+        if last is None:  # the first time: the highest number that anything was kept under
+            last = 0
+            for t, c in (("tracks", "id"), ("plays", "track_id"), ("mixes", "a_id"), ("mixes", "b_id"), ("label_fix", "tid"), ("genre_fix", "tid"), ("skips", "track_id")):
+                try:
+                    last = max(last, self.db.execute(f"SELECT MAX({c}) FROM {t} WHERE {c} < ?", (IMPORT_ID,)).fetchone()[0] or 0)
+                except sqlite3.OperationalError:  # that table comes later
+                    pass
+            for d in (config.STEMS_DIR, os.path.join(config.DATA_DIR, "art")):
+                try:
+                    last = max([last, *(i for n in os.listdir(d) if (i := _song_no(n)) is not None)])
+                except OSError:
+                    pass
+        last = max(last, self.db.execute("SELECT MAX(id) FROM tracks").fetchone()[0] or 0)
+        self.set_setting("last_id", last + n)
+        return list(range(last + 1, last + n + 1))
 
     # ------------------------------------------------------------ settings
     def get_setting(self, k: str, default=None):
@@ -301,6 +329,7 @@ class Library:
 
     def scan(self):
         root = config.MUSIC_DIR
+        self.trashed.clear()  # a file that is there again was put back
         if not os.path.isdir(root):
             log.error("music folder %s not found (check the volume in docker-compose.yml)", root)
             return
@@ -316,16 +345,15 @@ class Library:
                 if f.startswith(".") or os.path.splitext(f)[1].lower() not in AUDIO_EXT:
                     continue
                 full = os.path.join(dirpath, f)
-                if full in self.trashed:
-                    continue
                 try:
                     st = os.stat(full)
                 except OSError:
                     continue
                 found[full] = (st.st_mtime, st.st_size, os.path.relpath(full, root))
                 self.scan_progress["seen"] += 1
-        changed = [p for p, (m, s, _) in found.items() if known.get(p) != (m, s)]
         gone = [p for p in known if p not in found]
+        gone = self._moved(gone, known, found) if gone and found else gone
+        changed = [p for p, (m, s, _) in found.items() if known.get(p) != (m, s)]
         log.info("scan: %d files, %d new/changed, %d gone", len(found), len(changed), len(gone))
 
         def probe(p):
@@ -333,6 +361,7 @@ class Library:
 
         with ThreadPoolExecutor(max_workers=6) as ex:
             batch = []
+            lost = self._names_of(gone) if any(p not in known for p in changed) else {}
             for fut in as_completed([ex.submit(probe, p) for p in changed]):
                 p, tags = fut.result()
                 m, s, rel = found[p]
@@ -340,30 +369,148 @@ class Library:
                 folder = rel.replace("\\", "/").split("/")[0] if "/" in rel.replace("\\", "/") else ""
                 batch.append((p, rel, folder, m, s, tags["title"] or t_fb, tags["artist"] or a_fb, tags["album"] or al_fb,
                               tags["genre"], tags["duration"]))
+                if lost and p not in known and (old := self._same_song(lost, batch[-1])):
+                    self._rename(old, p, rel, folder)  # moved and changed: it keeps its number and is analysed again
+                    gone.remove(old)
                 self.scan_progress["probed"] += 1
                 if len(batch) >= 200:
                     self._upsert(batch)
                     batch = []
             self._upsert(batch)
-        if known and len(gone) > max(50, 0.3 * len(known)):
+        if gone and (not found or len(gone) > max(50, 0.3 * len(known))):
             # most of the library vanished at once: the drive is not mounted. Keep the songs until it is back.
             log.warning("scan: %d of %d songs missing - is the music drive mounted? Not removing them", len(gone), len(known))
             gone = []
         with self.lock:
             for p in gone:
+                r = self.db.execute("SELECT id FROM tracks WHERE path=?", (p,)).fetchone()
                 self.db.execute("DELETE FROM tracks WHERE path=?", (p,))
+                if r:
+                    self._forget(r["id"])
             self.db.commit()
         self._cands_stale = True
+        self._left = (0.0, None)
         self.scanning = False
         log.info("scan done in %.0f s", time.time() - t0)
 
+    # ---- files that moved: the same song under another path keeps its number, and with it everything known about it
+    def _moved(self, gone: list[str], known: dict, found: dict) -> list[str]:
+        """Follows renamed files, which keep their size and time. Changes known; returns the paths that are still gone."""
+        def by(paths, of):
+            out: dict[tuple, list[str]] = {}
+            for p in paths:
+                out.setdefault(tuple(of[p][:2]), []).append(p)
+            return out
+        old, new, n = by(gone, known), by([p for p in found if p not in known], found), 0
+        for key, ps in old.items():
+            qs = new.get(key, [])
+            if len(ps) > 1 or len(qs) > 1:  # several alike: only by their file names
+                names = [os.path.basename(p) for p in ps]
+                qs = [q for q in qs if names.count(os.path.basename(q)) == 1]
+                pairs = [(p, q) for p in ps for q in qs if os.path.basename(p) == os.path.basename(q)]
+                pairs = [(p, q) for p, q in pairs if sum(x[0] == p for x in pairs) == 1]
+            else:
+                pairs = list(zip(ps, qs))
+            for p, q in pairs:
+                rel = found[q][2]
+                self._rename(p, q, rel, rel.replace("\\", "/").split("/")[0] if "/" in rel.replace("\\", "/") else "")
+                known[q] = known.pop(p)
+                n += 1
+        if n:
+            log.info("scan: %d songs moved", n)
+        return [p for p in gone if p in known]
+
+    def _rename(self, old: str, new: str, rel: str, folder: str):
+        with self.lock:
+            was = self.db.execute("SELECT rel FROM tracks WHERE path=?", (old,)).fetchone()
+            self.db.execute("UPDATE tracks SET path=?, rel=?, folder=? WHERE path=?", (new, rel, folder, old))
+            self.db.commit()
+        if was and self.get_setting("jingle") == was["rel"]:  # the start-up music goes by its place in the folder
+            self.set_setting("jingle", rel)
+
+    def _names_of(self, paths: list[str]) -> dict[tuple, list]:
+        """(title, artist) -> [(path, duration)] of songs whose files are gone."""
+        out: dict[tuple, list] = {}
+        gone = set(paths)
+        with self.lock:
+            for r in self.db.execute("SELECT path, title, artist, duration FROM tracks"):
+                if r["path"] in gone and r["title"] and r["artist"] and r["duration"]:
+                    out.setdefault((r["title"], r["artist"]), []).append((r["path"], r["duration"]))
+        return out
+
+    @staticmethod
+    def _same_song(lost: dict, row: tuple) -> str | None:
+        """The gone song that this new file is, by its names and length. Only when there is no doubt."""
+        same = [x for x in lost.get((row[5], row[6]), []) if row[9] and abs(x[1] - row[9]) < 0.5]
+        if len(same) != 1:
+            return None
+        lost[(row[5], row[6])].remove(same[0])
+        return same[0][0]
+
+    def _forget(self, tid: int):
+        """Everything kept for a song that is gone, except its stems (see leftovers) and the history. The caller commits."""
+        for t, c in (("label_fix", "tid"), ("genre_fix", "tid"), ("skips", "track_id")):
+            try:
+                self.db.execute(f"DELETE FROM {t} WHERE {c}=?", (tid,))
+            except sqlite3.OperationalError:
+                pass
+        for ext in ("jpg", "none"):
+            try:
+                os.remove(os.path.join(config.DATA_DIR, "art", f"{tid}.{ext}"))
+            except OSError:
+                pass
+
+    # ---- stems of songs that are no longer in the library: they take up a lot of room
+    def _leftover_files(self) -> dict[int, list[tuple[str, int]]]:
+        with self.lock:
+            have = {r[0] for r in self.db.execute("SELECT id FROM tracks")}
+        out: dict[int, list] = {}
+        if not have:  # an empty library: more likely a fault than the truth
+            return out
+        with os.scandir(config.STEMS_DIR) as it:
+            for e in it:
+                i = _song_no(e.name)
+                if i is not None and i not in have and not is_import(i) and e.is_file(follow_symlinks=False):
+                    out.setdefault(i, []).append((e.path, e.stat(follow_symlinks=False).st_size))
+        return out
+
+    def leftovers(self) -> dict:
+        if self._left[1] is None or time.time() - self._left[0] > 600:
+            try:
+                fs = self._leftover_files()
+            except OSError:
+                fs = {}
+            self._left = (time.time(), {"songs": len(fs), "bytes": sum(s for f in fs.values() for _, s in f)})
+        return self._left[1]
+
+    def clear_leftovers(self) -> dict:
+        """Deletes them for good."""
+        n = freed = failed = 0
+        for files in self._leftover_files().values():
+            for p, size in files:
+                try:
+                    os.remove(p)
+                    freed += size
+                    n += 1
+                except OSError as e:
+                    failed += 1
+                    if failed == 1:
+                        log.warning("old stems: could not delete %s: %s", p, e)
+        log.info("old stems: %d files deleted (%.1f GB), %d failed", n, freed / 1e9, failed)
+        self._left = (0.0, None)
+        return {"files": n, "bytes": freed, "failed": failed}
+
     def _upsert(self, rows):
+        rows = [r for r in rows if r[0] not in self.trashed]  # deleted while the scan was on
         if not rows:
             return
         with self.lock:
+            have = {r[0] for r in self.db.execute("SELECT path FROM tracks")}
+            ids = iter(self._new_ids(sum(r[0] not in have for r in rows)))
+            rows = [(None if r[0] in have else next(ids), *r) for r in rows]
             self.db.executemany("""
-              INSERT INTO tracks(path, rel, folder, mtime, size, title, artist, album, genre, duration)
-              VALUES (?,?,?,?,?,?,?,?,?,?)
+              INSERT INTO tracks(id, path, rel, folder, mtime, size, title, artist, album, genre, duration)
+              VALUES (?,?,?,?,?,?,?,?,?,?,?)
               ON CONFLICT(path) DO UPDATE SET rel=excluded.rel, folder=excluded.folder, mtime=excluded.mtime,
                 size=excluded.size, title=excluded.title, artist=excluded.artist, album=excluded.album,
                 genre=excluded.genre, duration=excluded.duration, analysis=NULL, version=NULL, error=NULL
@@ -632,7 +779,8 @@ class Library:
 
     # ------------------------------------------------------------ deleting songs from the page
     def delete_song(self, tid: int, playing: bool) -> str | None:
-        """Move a song to the trash now, or once it is off the decks. Returns "now", "later" or None (unknown song)."""
+        """Move a song to the trash now, or once it is off the decks. Returns "now", "later", "failed" (trash_failed says
+        why) or None (unknown song)."""
         with self.lock:
             r = self.db.execute("SELECT path FROM tracks WHERE id=?", (tid,)).fetchone()
         if r is None:
@@ -642,10 +790,10 @@ class Library:
             self.set_setting("trash_pending", sorted(self.trash_pending))
             log.info("trash: song %d is playing, deleting it when it finishes", tid)
             return "later"
-        self.trash_now(tid)
-        return "now"
+        return "now" if self.trash_now(tid) else "failed"
 
-    def trash_now(self, tid: int):
+    def trash_now(self, tid: int) -> bool:
+        self.trash_failed.pop(tid, None)
         with self.lock:
             r = self.db.execute("SELECT path, rel FROM tracks WHERE id=?", (tid,)).fetchone()
         if r is not None:
@@ -661,16 +809,23 @@ class Library:
                 log.warning("trash: %s was already gone", r["path"])
             except OSError as e:
                 log.error("trash: could not move %s: %s", r["path"], e)
-                return
+                self.trash_failed[tid] = e.strerror or str(e)
+                self._unpend(tid)  # it stays in the library
+                return False
             self.trashed.add(r["path"])
-            self.set_setting("trashed_paths", sorted(self.trashed))
             with self.lock:
                 self.db.execute("DELETE FROM tracks WHERE id=?", (tid,))
+                self._forget(tid)
                 self.db.commit()
+            self._left = (0.0, None)
             self._cand_rows.pop(tid, None)
             if self._cands is not None:
                 self._cands = [t for t in self._cands if t["id"] != tid]
             self._cands_stale = True
+        self._unpend(tid)
+        return True
+
+    def _unpend(self, tid: int):
         self.trash_pending.discard(tid)
         self.set_setting("trash_pending", sorted(self.trash_pending))
 

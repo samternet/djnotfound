@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DJ Not Found</title>
+<link rel="icon" type="image/png" href="data:,tab.png">
+<link rel="apple-touch-icon" href="data:,icon.png">
 <link rel="stylesheet" href="/tv.css">
 </head>
 <body>
@@ -18,7 +20,7 @@
   </section>
   <section id="party" hidden>
     <div id="left">
-      <div id="bar"><p id="lead" class="hot"></p><button id="play" type="button"><svg viewBox="0 0 20 20" aria-hidden="true"><path id="play-d"/></svg><span id="play-t">Play here</span></button><button id="view" type="button">3D view</button><button id="full" type="button">Full screen</button></div>
+      <div id="bar"><p id="lead" class="hot"></p><button id="play" type="button" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path id="play-d"/></svg><span id="play-t">Play here</span></button><button id="tune" type="button" hidden>Play intro</button><button id="view" type="button">3D view</button><button id="full" type="button">Full screen</button></div>
       <div id="now">
         <h1 id="title"></h1>
         <p id="artist"></p>
@@ -51,9 +53,11 @@
     </div>
   </section>
 </div>
-<div id="joke" aria-hidden="true" hidden><p id="joke-t"></p></div>
+<div id="joke" aria-hidden="true" hidden><i id="fill"></i><canvas id="rays" width="512" height="512"></canvas><i class="ring"></i><i class="ring"></i><i class="ring"></i><p id="jk-top"></p><div id="jk"><p id="joke-t"></p></div><p id="jk-low"></p><i id="flash"></i></div>
+<div id="year" aria-hidden="true" hidden><p id="yr-top"></p><p id="yr-n"></p><p id="yr-low"></p></div>
 <canvas id="fx" aria-hidden="true" hidden></canvas>
 <audio id="audio" preload="none"></audio>
+<audio id="intro" preload="none" loop></audio>
 <p id="lost" hidden>No connection to the DJ. Trying again.</p>
 <script src="/colours.js"></script>
 <script src="/tv.js"></script>

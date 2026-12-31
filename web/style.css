@@ -66,6 +66,8 @@ main { order: 1; flex: 1; min-height: 0; display: flex; flex-direction: column; 
 .logo { width: 24px; height: 24px; margin-right: 8px; vertical-align: -5px; color: var(--hot, #ff7a4d); }
 .credit { justify-self: start; color: var(--dim); font-size: 15px; }
 #status { display: block; color: var(--dim); font-size: 15px; line-height: 1.2; }
+#dj { flex: none; margin-left: auto; padding: 0 14px; }
+body:not(.run) #dj { display: none; }
 #to-set { width: 48px; padding: 0; flex: none; }
 #to-set svg { width: 24px; height: 24px; }
 #ver { justify-self: center; color: var(--ink); font-size: 15px; line-height: 44px; }
@@ -125,11 +127,11 @@ body:not(.on) #skip { background: var(--soft); color: var(--ink); }
 #power { min-width: 56px; }
 #other { padding: 0 14px; }
 #skip { flex: 1; padding: 0 8px; }
-@media (max-width: 379px) { body:not(.on) #transport svg { display: none !important; } #transport button { font-size: 16px !important; } #pt-code { font-size: 46px !important; } }
+@media (max-width: 379px) { #top { gap: 8px; } #top .logo { display: none; } #dj { padding: 0 9px; font-size: 15px; } body:not(.on) #transport svg { display: none !important; } #transport button { font-size: 16px !important; } #pt-code { font-size: 46px !important; } }
 .on #power .off, body:not(.on) #power .on { display: none; }
 body:not(.on) #power { background: var(--hot); color: var(--bg); font-size: 19px; }
-body:not(.on) #power span::after { content: "Listen"; }
-.on #power span { display: none; }  /* an empty label still takes the gap beside the square */
+body:not(.on) #power span::after { content: "Play"; }
+.on #power span { display: none; }  /* an empty label still takes the gap beside the bars */
 /* a small screen or a mix: everything moves closer */
 .mixing .body, .mixing .deck { gap: 7px; }
 .mixing .facts { display: none; }
@@ -262,7 +264,7 @@ input[type=checkbox] { width: 28px; height: 28px; margin: 0; flex: none; accent-
   #transport { grid-area: play; padding: 0; }
   #transport button { flex: none; min-height: 48px; font-size: 17px; }
   .on #power span { display: inline; }
-  .on #power span::after { content: "Stop"; }
+  .on #power span::after { content: "Pause"; }
   #skip { order: 3; padding: 0 20px; }
   nav, #mini { display: none; }
   main { grid-area: main; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px 32px; align-content: start; }

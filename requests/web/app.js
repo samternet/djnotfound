@@ -47,11 +47,13 @@ function show() {
   if (hired && want && party === "in") want = "job";
   $("tabs").hidden = party !== "in" || hired;
   if (!want || want === on) return;
+  const from = on;
   if (on) at[on] = box().scrollTop;
   for (const s of SCREENS) $(s).hidden = s !== want;
   on = want;
   box().scrollTop = want === "add" ? at.add || 0 : 0;
   for (const b of $("tabs").children) if (b.dataset.tab === want) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+  if (from) bounce(document.querySelector("#tabs [aria-current] svg"));
   showVote();
   if (want === "home") fit();
   if (want === "who" && !phone.matches) $("name").focus();
@@ -162,15 +164,45 @@ function draw(ms) {
   drawn = ms;
   const round = phone.matches;
   if (round && !orbAsked) loadOrb();
-  if (on !== "home" || (round ? !orb : $("eq").hidden)) return;
+  if (on !== "home") return;
   const play = levels && state && state.now && !calm.matches, t = performance.now() / 1000 - clock + .02;
   const pull = 1 - Math.exp(-dt / (play ? .02 : .15));  // the bars trail by 20 ms, so they look 20 ms ahead
   for (let i = 0; i < BANDS; i++) {
     high[i] += ((play ? level(i, t) : 0) - high[i]) * pull;
     if (!round) bars[i].style.transform = `translateY(${((1 - Math.max(FLAT, high[i])) * 100).toFixed(1)}%)`;
   }
-  if (round) drawOrb(ms, dt, play);
+  if (round && orb) drawOrb(ms, dt, play);
+  feel(ms, dt, play);
 }
+// how much energy the song has, 0 to 1: how loud it is and how often the bass hits. The title glitches on those hits, never in a calm song
+let loud = 0, deep3 = 0, beats = 0, struck = 0, glitched = 0, settled = 0;  // settled: until then the title moves, so the globe's place isn't measured
+function feel(ms, dt, play) {
+  const bass = (high[0] + high[1] + high[2]) / 3, all = high.reduce((a, b) => a + b, 0) / BANDS;
+  loud += (all - loud) * (1 - Math.exp(-dt / 1.5));
+  beats *= Math.exp(-dt / 2.5);
+  const hit = play && bass > deep3 * 1.2 + .05 && ms - struck > 340;
+  deep3 += (bass - deep3) * (1 - Math.exp(-dt / .8));
+  if (!hit) return;
+  struck = ms;
+  beats++;
+  const energy = .5 * Math.max(0, Math.min(1, (loud - .15) / .4)) + .5 * Math.min(1, beats / 4.5);
+  if (energy < .45 || ms - glitched < 900 || leaving || ms < settled || Math.random() > .3 * (energy - .3) / .7) return;
+  if (!$("shake").hidden || !$("year").hidden || !$("tip").hidden || document.querySelector("dialog[open]")) return;
+  glitched = ms;
+  glitch(energy > .75);
+}
+function glitch(wild) {
+  const k = wild ? 1 : .5, split = (x) => `${-x}px 0 ${hue("#ff7a4d")}, ${x}px 0 ${hue("#c43a14")}`;
+  const looks = [
+    [{ transform: `translateX(${-6 * k}px) skewX(${-12 * k}deg)` }, { transform: `translateX(${5 * k}px) skewX(${8 * k}deg)` }, { transform: "none" }],
+    [{ textShadow: split(5 * k) }, { textShadow: split(-4 * k) }, { textShadow: split(0) }],
+    [{ opacity: 1 }, { opacity: 1 - .8 * k }, { opacity: 1 }],
+    [{ transform: "none" }, { transform: `scale(1, ${1 + .14 * k})` }, { transform: "none" }],
+  ];
+  settled = performance.now() + 320;
+  $(Math.random() < .75 ? "now-t" : "now-a").animate(looks[Math.floor(Math.random() * looks.length)], { duration: wild ? 300 : 200 });
+}
+function bounce(e) { if (e && !calm.matches && !document.hidden) e.animate([{}, { transform: "scale(1.35) rotate(-6deg)" }, { transform: "scale(.94)" }, {}], { duration: 420, easing: "ease-out" }); }
 // phones: the TV's 3D sphere (orb.js), moved by the same levels, as large as fits beside and below the words
 let orb = null, orbAsked = false, ball = null, goal = null, placed = 0, sharp = 2, slow = 0, ran = 0, seat = "";
 function loadOrb() {
@@ -226,7 +258,7 @@ function placeOrb() {
 function drawOrb(ms, dt, play) {
   const c = $("orb");
   if (c.hidden) { c.hidden = $("grab").hidden = false; placed = 0; ball = null; seat = ""; }
-  if (ms - placed > 250) { placed = ms; placeOrb(); }
+  if (ms - placed > 250 && (!goal || ms > settled)) { placed = ms; placeOrb(); }
   if (!goal) return;
   ball = ball ? ball.map((v, i) => v + (goal[i] - v) * (1 - Math.exp(-dt * 8))) : goal;
   const k = c.width / c.clientWidth, still = calm.matches;
@@ -241,7 +273,33 @@ function drawOrb(ms, dt, play) {
 }
 addEventListener("resize", resized);
 // iPhone Safari ignores user-scalable=no, so its pinch is stopped here
-document.addEventListener("gesturestart", (e) => { if (phone.matches) e.preventDefault(); }, { passive: false });
+const eye = window.visualViewport, zoomed = () => !!eye && eye.scale > 1.02;
+document.addEventListener("gesturestart", (e) => { if (phone.matches && !zoomed()) e.preventDefault(); }, { passive: false });
+// it can also zoom on fast taps: the second tap is stopped here and passed on as a plain click
+let tapAt = 0, tapX = 0, tapY = 0;
+document.addEventListener("touchstart", (e) => { tapX = e.touches[0].clientX; tapY = e.touches[0].clientY; }, { passive: true });
+document.addEventListener("touchend", (e) => {
+  const t = e.changedTouches[0], el = e.target;
+  if (!phone.matches || !e.cancelable || e.defaultPrevented || Math.hypot(t.clientX - tapX, t.clientY - tapY) > 10) return;
+  const fast = e.timeStamp - tapAt < 400;
+  tapAt = e.timeStamp;
+  if (!fast || zoomed() || !el.closest || el.closest("input")) return;
+  e.preventDefault();
+  const b = el.closest("button, a, label, summary");
+  if (b) b.click();
+}, { passive: false });
+// zoomed in anyway: pinch and double tap work again, and the page asks Safari for its normal size
+let zoomT = 0;
+if (eye) eye.addEventListener("resize", () => {
+  clearTimeout(zoomT);
+  const z = phone.matches && zoomed();
+  document.documentElement.classList.toggle("zoomed", z);
+  if (z) zoomT = setTimeout(() => {
+    const m = document.querySelector("meta[name=viewport]"), was = m.content;
+    m.content = "width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1.01, viewport-fit=cover";
+    setTimeout(() => { m.content = was; }, 100);
+  }, 400);
+});
 document.fonts?.ready.then(fit);
 
 // ---- a new song: the old one fades up and away, everything changes at once, and the new one comes in
@@ -258,7 +316,8 @@ function arrive() {
   if (!leaving) return;
   leaving = null;
   for (const a of going) a.cancel();
-  const e = document.querySelector(".eyebrow"), by = eyebrow - e.getBoundingClientRect().top, how = { duration: 520, easing: "cubic-bezier(.2,.7,.2,1)" };
+  const e = document.querySelector(".eyebrow"), by = eyebrow - e.getBoundingClientRect().top, how = { duration: 620, easing: "cubic-bezier(.2,1.4,.4,1)" };
+  settled = performance.now() + 760;
   e.animate([{ transform: `translateY(${by}px)` }, {}], how);
   for (const id of MOVES) {  // under the eyebrow all move as one, so no line crosses another
     const next = id.startsWith("peek");
@@ -428,8 +487,11 @@ $("fire").onclick = async () => {
   await refresh();
   $("fire").disabled = false;
 };
+let burning = ["", 0];  // the song and its fires, as shown last
 function fires(now) {
-  const theirs = !!now && now.fires !== undefined, n = theirs ? now.fires : 0, count = `${n} ${n === 1 ? "fire" : "fires"}`;
+  const theirs = !!now && now.fires !== undefined, n = theirs ? now.fires : 0, count = `${n} ${n === 1 ? "fire" : "fires"}`, key = song({ now });
+  if (burning[0] === key && n > burning[1] && !$("fire").disabled) bounce($("fire").hidden ? $("fires") : $("fire").firstElementChild);
+  burning = [key, n];
   $("fire").hidden = !theirs || now.mine || state.blocked;
   $("fire").setAttribute("aria-pressed", String(theirs && now.fired));
   $("fire-t").textContent = n ? count : "Give it a fire";
@@ -521,6 +583,8 @@ async function refresh() {
   if (key !== last) { last = key; paint(s); }
   show();
   arrive();
+  newYear(s.year, half);
+  onCall(s.call);
   funny(s, half);
   yours();
 }
@@ -552,12 +616,28 @@ function paint(s) {
     li.className = [x.mine && "mine", x.hypes && `hot hot${Math.min(3, x.hypes)}`].filter(Boolean).join(" ");
     return li;
   }));
+  news(s.line);
   $("empty").hidden = s.line.length > 0;
   $("more").hidden = !s.more;
   $("more").textContent = `${s.more} more ${s.more === 1 ? "song" : "songs"} in line`;
   $("done-box").hidden = !s.done.length;
   $("done").replaceChildren(...s.done.map((x) => row(x.title, x.state === "failed" && x.error ? x.error : DONE[x.state])));
   typed();
+}
+
+// what changed in the queue since the last time: a new song slides in, one that moved glides to its new place, more hype bounces
+let queued = null;
+function news(line) {
+  const old = queued, li = $("line").children, key = (x) => JSON.stringify([x.title, x.by]);
+  queued = line.map((x) => [key(x), x.hypes || 0]);
+  if (!old || on !== "next" || calm.matches || document.hidden || !$("tip").hidden) return;
+  const how = { duration: 480, easing: "cubic-bezier(.2,1.3,.4,1)" };
+  queued.forEach(([k, hypes], i) => {
+    const was = old.findIndex((x) => x[0] === k);
+    if (was < 0) li[i].animate([{ opacity: 0, transform: "translateX(-28px)" }, {}], how);
+    else if (was !== i) li[i].animate([{ transform: `translateY(${Math.max(-3, Math.min(3, was - i)) * li[i].offsetHeight}px)` }, {}], how);
+    if (was >= 0 && hypes > old[was][1]) bounce(li[i].querySelector(".hype svg"));
+  });
 }
 
 // ---- the name, asked once, before the party opens
@@ -740,7 +820,7 @@ function spot() {  // what the popup says and points at now, if it may show
   if ((step === "find" || step === "pick") && on !== "add") return move("open");
   if (step === "find" && $("q").value) return move("pick");
   if (step === "line" && (seen && on !== "next" || !s.line.some((x) => x.mine))) return move("done");
-  if ((vote && vote.yes !== undefined && !vote.result) || leaving || !$("note").hidden || !$("shake").hidden || document.querySelector("dialog[open]") || (step === "pick" && scrolled)) return;
+  if ((vote && vote.yes !== undefined && !vote.result) || leaving || !$("note").hidden || !$("shake").hidden || !$("year").hidden || document.querySelector("dialog[open]") || (step === "pick" && scrolled)) return;
   if (step !== "done") return STEPS[step].on() && STEPS[step].at() && { ...STEPS[step], a: STEPS[step].at() };
   if (on !== "home") return;
   for (const k in TIPS) {
@@ -865,6 +945,16 @@ function funny(s, half) {
   else if (!s.shake && shakeT) { clearTimeout(shakeT); shakeT = 0; shook = 0; }  // called off
 }
 
+let callSaid = "";  // the TV calls this guest by name: what the phone said about it last
+function onCall(c) {
+  if (!c) return;
+  const step = `${c.id} ${c.state === "wait" && c.left < 32 ? "hurry" : c.state}`;
+  if (step === callSaid) return;
+  callSaid = step;
+  note(c.state === "wait" ? `The TV is calling you! Add a song or throw something. ${c.left} seconds left.` : c.say);
+  buzz(c.state === "lost" ? 400 : [200, 100, 200]);
+}
+
 const THINGS = { pizza: ["🍕", "a pizza"], dance: ["💃", "a dancer"], chicken: ["🐔", "a chicken"], tomato: ["🍅", "a tomato"], shoe: ["👟", "a shoe"], party: ["🎉", "confetti"] };
 for (const [what, [sign, name]] of Object.entries(THINGS)) {
   const b = el("button", "", ""), i = el("span", "", sign);
@@ -910,45 +1000,134 @@ function plan(x, half) {
 }
 function shakeIt() {
   shakeT = 0;
-  if (document.hidden || party !== "in" || hired || document.querySelector("dialog[open]") || document.activeElement?.matches("input") || (vote && vote.yes !== undefined && !vote.result)) return;
+  if (document.hidden || !$("year").hidden || party !== "in" || hired || document.querySelector("dialog[open]") || document.activeElement?.matches("input") || (vote && vote.yes !== undefined && !vote.result)) return;
   hits = 0;
   pull = null;
+  force = 0;
+  sentHits = 0;
+  $("shake").className = "";
   $("shake").hidden = false;
+  shove(true);
   $("tip").hidden = true;
   $("shake-h").textContent = "Shake it!";
   $("shake-p").textContent = "Or tap like mad";
   addEventListener("devicemotion", moved);
   buzz(150);
   clearInterval(tick);
+  let shown = "";
   tick = setInterval(() => {
-    const left = (shakeAt - performance.now()) / 1000;
-    if (left < -1.8) return unshake();
-    $("shake-n").textContent = left > 0 ? String(Math.ceil(left)) : "";
-    if (left <= 0) { $("shake-h").textContent = "Drop!"; $("shake-p").textContent = hits >= 6 ? "Look at the TV. You did that." : "Next time, move something."; }
-  }, 100);
+    const left = (shakeAt - performance.now()) / 1000, n = left > 0 ? String(Math.min(8, Math.ceil(left))) : "";
+    if (left < -2.6) return unshake();
+    if (left > 0) $("shake").className = left < .4 ? "hold" : "";
+    if (n === shown) return;
+    shown = n;
+    $("shake-n").textContent = n;
+    if (n) return land($("shake-n"), 1.8, 260);
+    $("shake").className = "boom";
+    $("shake-h").textContent = "Drop!";
+    $("shake-p").textContent = hits >= 3 ? "Look at the TV. You did that." : "Next time, move something.";
+    land($("shake-h"), 5, 420);
+    buzz([300, 80, 120, 80, 120]);
+    if (hits >= 3) confetti($("shake"), 50, 500);
+  }, 50);
+  requestAnimationFrame(quake);
+}
+const land = (e, from, duration) => { if (!calm.matches) e.animate([{ opacity: 0, scale: from }, { opacity: 1, scale: 1 }], { duration, easing: "cubic-bezier(.2,1.6,.4,1)" }); };
+let force = 0, quaked = 0, sentHits = 0, pushes = [];
+function quake(t) {  // the number shakes as hard as the hand does
+  if ($("shake").hidden) return;
+  force *= Math.exp(-Math.min(100, t - quaked) / 500);
+  quaked = t;
+  const left = (shakeAt - performance.now()) / 1000, a = left > 0 ? Math.min(1, force) : 0, size = (1 + .22 * a) * (left > 0 && left < .4 ? left / .4 : 1);
+  if (!calm.matches) $("shake-n").style.transform = `translate(${a * 26 * Math.sin(t * .047)}px, ${a * 18 * Math.sin(t * .061)}px) rotate(${a * 11 * Math.sin(t * .037)}deg) scale(${size})`;
+  requestAnimationFrame(quake);
+}
+function shove(on) {  // the shake pushes the page up and out; afterwards it drops back in
+  for (const x of pushes) x.cancel();
+  pushes = [];
+  if (calm.matches) return;
+  const pages = [...document.querySelectorAll("main")].filter((x) => !x.hidden), easing = on ? "cubic-bezier(.5,0,.3,1)" : "cubic-bezier(.2,1.15,.4,1)", up = { transform: "translateY(-100vh)" }, low = { transform: "translateY(100vh)" }, at = { transform: "none" };
+  if (on) $("shake").animate([low, at], { duration: 480, easing });
+  for (const x of pages) {
+    const a = x.animate(on ? [at, up] : [low, at], { duration: on ? 480 : 600, easing, fill: on ? "forwards" : "none" });
+    if (on) pushes.push(a);
+  }
 }
 function unshake() {
   clearInterval(tick);
   clearTimeout(shakeT);
   shakeT = 0;
-  $("shake").hidden = true;
   removeEventListener("devicemotion", moved);
+  if ($("shake").hidden) return;
+  $("shake").hidden = true;
+  $("shake-n").style.transform = "";
+  for (const b of $("shake").querySelectorAll(".bit")) b.remove();
+  shove(false);
 }
 function moved(e) {
   const a = e.accelerationIncludingGravity;
   if (!a || a.x === null) return;
-  if (pull && Math.hypot(a.x - pull[0], a.y - pull[1], a.z - pull[2]) > 9) hit();
+  if (pull && Math.hypot(a.x - pull[0], a.y - pull[1], a.z - pull[2]) > 9 && performance.now() - lastHit > 70) hit();
   pull = [a.x, a.y, a.z];
 }
-async function hit() {
+let lastHit = 0;
+function hit() {
   if (performance.now() > shakeAt || $("shake").hidden) return;
+  lastHit = performance.now();
   hits++;
-  if (!calm.matches) $("shake-h").animate([{ transform: `rotate(${hits % 2 ? 5 : -5}deg) scale(${Math.min(1.12, 1 + hits / 150)})` }, {}], { duration: 160 });
-  if (hits !== 6) return;
-  $("shake-p").textContent = "The TV felt that. Keep going.";
-  await call("shake", { id: shook });
+  force = Math.min(1.3, force + .2);
+  if (hits !== 3) return;
+  $("shake-p").textContent = "The TV feels that. Keep going!";
+  tellHits(shook);
+}
+async function tellHits(id) {  // now and then, how often this phone shook since the last time: the number on the TV shakes with it
+  if (id !== shook || $("shake").hidden || performance.now() > shakeAt) return;
+  const n = hits - sentHits;
+  sentHits = hits;
+  const r = n ? await call("shake", { id, hits: n }) : { ok: true };
+  if (r.ok) setTimeout(tellHits, (r.wait || .7) * 1000, id);
+}
+function confetti(host, n, spread) {
+  if (calm.matches) return;
+  for (let i = 0; i < n; i++) {
+    const b = el("i", "bit");
+    b.style.left = `${Math.random() * 100}%`;
+    b.style.background = `var(--${["bg", "ink", "edge"][i % 3]})`;
+    host.append(b);
+    b.animate([{ transform: "translateY(-30px)" }, { transform: `translateY(105vh) rotate(${Math.random() * 1400 - 700}deg)` }], { duration: (spread < 1000 ? 1300 : 2500) + Math.random() * (spread < 1000 ? 900 : 3000), delay: Math.random() * spread, fill: "both" }).onfinish = () => b.remove();
+  }
 }
 $("shake").onclick = hit;
+$("shake").addEventListener("touchstart", (e) => { e.preventDefault(); hit(); }, { passive: false });  // each finger counts, and Safari can't zoom on fast taps
+
+// the New Year countdown: the last minute, then confetti. The DJ sends the seconds left, so this phone's clock doesn't matter.
+// A tap puts it away, but it comes back for the last 10 s. 5 minutes before, a heads-up of 10 s
+let year = null, yearT = 0, yearOff = false, popped = false;
+function newYear(y, half) {
+  year = y ? { ...y, at: half + y.in * 1000 } : null;
+  if (year && !yearT) { yearOff = popped = false; yearT = setInterval(midnight, 100); }
+}
+function midnight() {
+  const left = year ? (year.at - performance.now()) / 1000 : -99, big = left <= 10 && left > -2, soon = left <= 300 && left > 290;
+  if (big || (left > 60 && !soon)) yearOff = false;
+  $("year").hidden = !big && (yearOff || (left > 60 && !soon) || left <= -12 || (left > 0 && !!document.activeElement?.matches("input")));
+  if (left <= -12) { clearInterval(yearT); yearT = 0; }
+  if ($("year").hidden) return;
+  $("year").classList.toggle("new", left <= 0);
+  $("yr-h").textContent = soon ? "5 minutes to go" : left > 0 ? `${year.year} starts in` : "Happy New Year!";
+  const n = String(left > 0 && !soon ? Math.ceil(left) : year.year);
+  if ($("yr-n").textContent !== n) {
+    $("yr-n").textContent = n;
+    if (left <= 10) $("yr-n").className = $("yr-n").className === "n pop" ? "n pop2" : "n pop";
+  }
+  $("yr-p").textContent = soon ? "Grab a drink and find the others." : left > 10 ? "Tap to put this away for now" : "";
+  if (left > 0) popped = false;
+  if (left > 0 || popped) return;
+  popped = true;
+  buzz([200, 100, 200, 100, 400]);
+  confetti($("year"), 80, 5000);
+}
+$("year").onclick = () => { yearOff = true; };
 
 requestAnimationFrame(draw);
 (async function loop() {

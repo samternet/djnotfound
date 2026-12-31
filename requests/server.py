@@ -3,10 +3,12 @@
 It holds no songs, no database and no secrets. It can only call a few fixed functions on the DJ (OPS), and pass on the
 stream to a TV that the host allowed (sound)."""
 import asyncio
+import base64
 import contextlib
 import ipaddress
 import json
 import os
+import random
 import re
 import secrets
 import socket
@@ -25,15 +27,15 @@ DOOR = os.environ.get("DOOR_HOST", "party-screen")  # door.py: guests at home co
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
 OPS = {"enter", "state", "search", "request", "cancel", "vote", "fire", "name", "rename", "tv", "hype", "throw", "guess", "shake"}
 FIELDS = {"enter": ("code", "key"), "state": (), "search": ("q", "genre", "start", "list"), "request": ("id", "url"), "cancel": ("id",), "vote": ("song",),
-          "fire": ("song",), "name": ("name",), "rename": ("name",), "tv": ("fresh", "sid", "off", "lite", "since"),
-          "hype": ("id",), "throw": ("what",), "guess": ("id", "pick"), "shake": ("id",)}
+          "fire": ("song",), "name": ("name",), "rename": ("name",), "tv": ("fresh", "sid", "off", "lite", "since", "call"),
+          "hype": ("id",), "throw": ("what",), "guess": ("id", "pick"), "shake": ("id", "hits")}
 FONTS = {f for f in os.listdir(os.path.join(WEB, "fonts")) if f.endswith(".woff2")}
 BODY_MAX = 2048
 HEX = re.compile(r"#[0-9a-f]{6}")
 GUEST = re.compile(r"[A-Za-z0-9_-]{22}")
 DAY = 24 * 3600
 HEADERS = {
-    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; font-src 'self'; media-src 'self'; "
+    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; font-src 'self'; img-src data:; media-src 'self'; "
                                "base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer",
     "X-Robots-Tag": "noindex, nofollow", "Cache-Control": "no-store",
@@ -62,7 +64,7 @@ class Limit:
 # Guests on one Wi-Fi share an address, so the limit per address is loose
 per_ip, per_guest = Limit(1200, 60), Limit(90, 60)
 per_guest_add, all_adds = Limit(6, 20), Limit(60, 60)
-per_tv_sound = Limit(20, 60)
+per_tv_sound, per_tv_intro = Limit(20, 60), Limit(40, 60)
 client = httpx.AsyncClient(base_url=DJ, timeout=8, trust_env=False)
 
 
@@ -108,6 +110,65 @@ async def ask(op: str, body: dict) -> JSONResponse:
         return JSONResponse(r.json(), status_code=r.status_code if r.status_code in (200, 400) else 502)
     except (httpx.HTTPError, ValueError):
         return no(503, "The DJ isn't answering. It may be restarting, try again in a minute.")
+
+
+tally = {"id": None, "hits": 0, "who": set()}  # how often the phones shook before this drop. The DJ only counts who did; the TV wants to know how hard
+
+
+# The TV calls a guest by name: a song, or anything else on the page, within CALL_S earns a cheer, and nothing a roast
+CALL_S, SAID_S, CALL_HERE = 75, 60, 40  # seconds: the call, how long its end is told, and since when the guest's page must have asked for news
+DID = {"request", "throw", "fire", "hype", "guess", "vote", "shake"}
+CHEERS_SONG = ("{0} added a song. Give it up for {0}!", "A song from {0}! Make some noise.", "{0} understood the assignment. Applause!", "{0} saved the party. Hands up!")
+CHEERS = ("{0} showed up. Make some noise!", "{0} answered the call. Applause!", "Everybody cheer for {0}!")
+SLOW = ("{0} is still loading.", "We asked {0} for a song and got a moment of silence.", "{0} left the DJ on read.", "Breaking news: {0} pressed nothing.",
+        "{0} had one job. The job says hi.", "The DJ chair waited for {0}. It got cold.", "{0} is still scrolling. Send help.", "{0} played the sound of silence. Bold set.")
+names: dict[str, tuple] = {}  # guest -> (name, when the page last asked)
+call = {"id": 0, "name": "", "state": "", "until": 0.0, "end": 0.0, "say": ""}  # state: "wait", then "won" or "lost"
+
+
+def calls(op: str, guest: str, s: dict, name=None) -> bool:
+    """Follows the call, and tells the TVs and that guest's phone about it: True when s got news. name: whom a TV wants to call."""
+    now = time.time()
+
+    def end(state: str, lines: tuple):
+        call.update(state=state, end=now, say=random.choice([x for x in lines if x.format(call["name"]) != call["say"]]).format(call["name"]))
+
+    if call["state"] == "wait" and now > call["until"]:
+        end("lost", SLOW)
+    if not s.get("ok"):
+        return False
+    if op == "state":
+        if len(names) > 3000:
+            names.clear()
+        names[guest] = (s.get("name"), now)
+    me = names.get(guest, ("", 0))[0] == call["name"] != ""
+    if op in DID and me and call["state"] == "wait":
+        end("won", CHEERS_SONG if op == "request" else CHEERS)
+    if op == "tv" and name and call["state"] != "wait" and now - call["end"] > 10 and any(n == name and now - at < CALL_HERE for n, at in names.values()):
+        call.update(id=call["id"] + 1 if call["id"] else int(now), name=name, state="wait", until=now + CALL_S)
+    if not (op == "tv" or op == "state" and me) or not call["state"] or call["state"] != "wait" and now - call["end"] > SAID_S:
+        return False
+    s["call"] = {"id": call["id"], "name": call["name"], "state": call["state"], "left": max(0, round(call["until"] - now)), "say": call["say"] if call["state"] != "wait" else ""}
+    return True
+
+
+def eve(s: dict) -> bool:
+    """The heads-up 5 minutes before the New Year, by TZ: the DJ itself speaks up only for the last 2."""
+    now = time.time()
+    year = time.localtime(now).tm_year + 1
+    left = time.mktime((year, 1, 1, 0, 0, 0, 0, 0, -1)) - now
+    if (s.get("year") or {}).get("test"):  # an older DJ can still send a try-out: nothing shows it any more
+        s["year"] = None
+        return True
+    if not 110 < left < 330 or not s.get("ok") or s.get("year"):
+        return False
+    s["year"] = {"year": year, "in": round(left, 2)}
+    return True
+
+
+def shaken(guest: str, body: dict) -> JSONResponse:
+    tally["hits"] += max(0, min(60, body.get("hits") if isinstance(body.get("hits"), int) else 0))
+    return JSONResponse({"ok": True, "wait": round(max(.7, len(tally["who"]) * .12), 2)})  # more phones, fewer messages from each
 
 
 hues = {"at": -9.0, "map": {}, "js": ""}
@@ -163,6 +224,12 @@ async def hue(request: Request):
     return JSONResponse({"hue": pick() if hues["js"] else None})
 
 
+def icon(file: str) -> str:
+    """An icon as an address that holds the picture: iPhones fetch icon files without the sign-in cookie."""
+    with open(os.path.join(WEB, file), "rb") as f:
+        return "data:image/png;base64," + base64.b64encode(f.read()).decode()
+
+
 async def paint(name: str) -> str:
     """A file of the page in the host's colour."""
     if time.monotonic() - hues["at"] > 2:
@@ -172,6 +239,7 @@ async def paint(name: str) -> str:
     if name == "colours.js":
         return text.replace("MAP,", json.dumps(hues["map"]) + ",").replace("PICK\"", pick() + "\"")
     text = HEX.sub(lambda m: hues["map"].get(m[0], m[0]), text)
+    text = re.sub(r"data:,((?:icon|tab)\.png)", lambda m: icon(m[1]), text)
     return re.sub(r"/(colours|style|tv)\.(js|css)\"", lambda m: m[0] if m[0] == '/tv.js"' else f'/{m[1]}-{pick()[1:]}.{m[2]}"', text) if name.endswith(".html") else text
 
 
@@ -227,22 +295,54 @@ async def api(request: Request):
     body = {k: sent[k] for k in FIELDS[op] if isinstance(sent.get(k), (str, int))}
     if op == "tv" and (at_home(request) or "cf-ray" not in request.headers):  # opened at home: the DJ checks it, and the QR code follows it
         body["host"] = request.headers.get("host", "")[:40]
-    return await ask(op, {**body, "guest": guest, "addr": ip(request)})
+    name = body.pop("call", None)
+    if op == "shake" and body.get("id") == tally["id"] and guest in tally["who"]:
+        return shaken(guest, body)
+    r = await ask(op, {**{k: v for k, v in body.items() if k != "hits"}, "guest": guest, "addr": ip(request)})
+    if op == "shake" and json.loads(r.body).get("ok"):
+        if body.get("id") != tally["id"]:
+            tally.update(id=body.get("id"), hits=0, who=set())
+        tally["who"].add(guest)
+        calls(op, guest, {"ok": True})
+        return shaken(guest, body)
+    if op in ("tv", "state") or op in DID:
+        s = json.loads(r.body)
+        new = calls(op, guest, s, name)
+        if op in ("tv", "state"):
+            new = eve(s) or new
+        if op == "tv" and s.get("shake"):
+            s["shake"]["hits"], new = tally["hits"] if s["shake"]["id"] == tally["id"] else 0, True
+        if new:
+            return JSONResponse(s, status_code=r.status_code)
+    return r
 
 
 async def sound(request: Request):
-    """The DJ's stream for a TV. The DJ checks before each piece that the host still allows it."""
+    """The DJ's stream for a TV. The DJ checks before each piece that the host still allows it.
+    ?intro=...: the start-up music instead (the same address, so a proxy in front that lets only known ones through needs no change)."""
+    if "intro" in request.query_params:
+        return await intro(request)
+    body = {k: request.query_params.get(k, "")[:n] for k, n in (("sid", 24), ("lead", 8))}
+    return await music(request, per_tv_sound, lambda tv: client.build_request("POST", "/guest/sound", content=json.dumps({**body, "guest": tv}), timeout=httpx.Timeout(8, read=60)))
+
+
+async def intro(request: Request):
+    """The start-up music for a TV, while nothing plays. Browsers ask for it in ranges."""
+    part = {k: request.headers[k][:100] for k in ("range", "if-range") if k in request.headers}
+    return await music(request, per_tv_intro, lambda tv: client.build_request("GET", "/guest/intro", headers={**part, "x-tv": tv}, timeout=httpx.Timeout(8, read=60)))
+
+
+async def music(request: Request, limit: Limit, ask_for):
     tv = request.cookies.get("tv", "")
     if not GUEST.fullmatch(tv):
         return no(403, "not allowed")
-    if not (per_ip.ok(ip(request)) and per_tv_sound.ok(tv)):
+    if not (per_ip.ok(ip(request)) and limit.ok(tv)):
         return no(429, "Too fast. Wait a minute.")
-    body = {"guest": tv, "sid": request.query_params.get("sid", "")[:24], "lead": request.query_params.get("lead", "")[:8]}
     try:
-        r = await client.send(client.build_request("POST", "/guest/sound", content=json.dumps(body), timeout=httpx.Timeout(8, read=60)), stream=True)
+        r = await client.send(ask_for(tv), stream=True)
     except httpx.HTTPError:
         return no(503, "The DJ isn't answering.")
-    if r.status_code != 200:
+    if r.status_code not in (200, 206):
         await r.aclose()
         return no(403, "not allowed")
 
@@ -254,7 +354,7 @@ async def sound(request: Request):
             pass  # the DJ restarted: the page asks again
         finally:
             await r.aclose()
-    return StreamingResponse(pieces(), media_type="audio/mpeg")
+    return StreamingResponse(pieces(), r.status_code, {k: r.headers[k] for k in ("content-length", "content-range", "accept-ranges", "etag") if k in r.headers}, "audio/mpeg")
 
 
 def static(name: str, kind: str):
@@ -300,6 +400,8 @@ class Headers:
                     + [(k.lower().encode(), v.encode()) for k, v in HEADERS.items()]
                 if m["status"] == 200 and scope["path"].startswith("/fonts/"):  # these never change
                     m["headers"] = [h for h in m["headers"] if h[0] != b"cache-control"] + [(b"cache-control", b"public, max-age=2592000")]
+                if m["status"] in (200, 206) and scope["path"] == "/tv/sound" and b"intro=" in scope["query_string"]:  # its address changes with the song
+                    m["headers"] = [h for h in m["headers"] if h[0] != b"cache-control"] + [(b"cache-control", b"private, max-age=86400")]
             await send(m)
         await app(scope, receive, out if scope["type"] == "http" else send)
 

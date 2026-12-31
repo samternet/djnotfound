@@ -123,9 +123,21 @@ def energy_target(mode: str, cur_energy: float, set_tracks: int) -> float:
 
 # ---------------------------------------------------------------- picking
 
+def _calm_start(pool: list[dict]) -> dict:
+    """The first song of a warm-up: among the calmest of the pool, with a clear beat and a tempo a bit below its middle."""
+    es, bs = (sorted(t["a"][k] for t in pool) for k in ("energy", "bpm"))
+    n = max(1, len(pool) - 1)
+
+    def miss(t):
+        a = t["a"]
+        e, b = bisect.bisect_left(es, a["energy"]) / n, bisect.bisect_left(bs, a["bpm"]) / n
+        return abs(e - OPENING[0]) + max(0.0, b - 0.4) + max(0.0, 0.2 - b) + 0.3 * (1 - a["bpm_conf"]) + random.random() * 0.1
+    return random.choice(sorted(pool, key=miss)[:8])
+
+
 def pick_next(cands: list[dict], cur: dict | None, cur_ratio: float, mode: str, history: list[dict],
               set_tracks: int, beat_only: bool, ranked: int = 0, sims: dict[int, float] | None = None,
-              arc: tuple[float, dict[int, float]] | None = None, liked: dict[int, float] | None = None):
+              arc: tuple[float, dict[int, float]] | None = None, liked: dict[int, float] | None = None, opening: bool = False):
     """history: recently played [{id, artist_key}], oldest first. sims: id -> sound likeness to cur.
     liked: id -> 0.3..1, songs you tend to skip count less.
     arc: (place the energy arc asks for, every song's place in the pool); places, as raw energies bunch up."""
@@ -141,6 +153,8 @@ def pick_next(cands: list[dict], cur: dict | None, cur_ratio: float, mode: str, 
         pool = [t for t in pool if _base_title(t) != title] or pool
     if not pool:
         return None
+    if cur is None and opening:
+        return _calm_start(pool)
     if cur is None:
         tgt = energy_target(mode, 0.55, 0)
         pool.sort(key=lambda t: abs(t["a"]["energy"] - tgt) - 0.3 * t["a"]["bpm_conf"] + random.random() * 0.15
@@ -157,11 +171,13 @@ def pick_next(cands: list[dict], cur: dict | None, cur_ratio: float, mode: str, 
     snd = _sound_scores(pool, cur, sims)
     exp, rnd = math.exp, random.random
     scored = []
+    # a warm-up speeds up from song to song until it is at the pool's usual tempo
+    lift = CLIMB if opening and play_bpm * 1.02 < sorted(t["a"]["bpm"] for t in pool)[len(pool) // 2] else 1.0
     for t in pool:
         b, fam, key, artist = t["a"], t.get("family"), t["a"].get("key"), t.get("artist_key")
         bpm = b["bpm"]
         d = abs(play_bpm / bpm - 1)
-        s_t = exp(-((d / 0.035) ** 2))
+        s_t = exp(-(((bpm / play_bpm - lift) / 0.02) ** 2)) if lift > 1 else exp(-((d / 0.035) ** 2))
         if d > MAX_STRETCH:
             s_t *= 0.3
         if mode == "peak" and bpm < play_bpm * 0.98 or mode == "cooldown" and bpm > play_bpm * 1.02:
@@ -215,8 +231,15 @@ ARCS = {"flow": (0.40, 0.48, 0.56, 0.64, 0.72, 0.80, 0.87, 0.90, 0.72, 0.54),  #
         "peak": (0.80, 0.86, 0.92, 0.95, 0.88, 0.80)}                          # stays high, with small breathers
 
 
-def arc_place(mode: str, n: int, prev: float) -> float:
+# a set begun with Start DJ warms up first: calm, slower songs, each a little livelier; then the mode's own arc
+OPENING = (0.08, 0.18, 0.30, 0.42, 0.54)
+CLIMB = 1.04                       # and each next song is about this much faster
+
+
+def arc_place(mode: str, n: int, prev: float, opening: bool = False) -> float:
     """The place in the pool's energy that song number n of the set (0 = first) should have, after a song at prev."""
+    if opening and n < len(OPENING):
+        return max(prev - ARC_STEP, min(prev + ARC_STEP, OPENING[n]))
     if mode == "cooldown":
         return max(0.1, prev - 0.08)
     if mode == "warmup":
@@ -229,7 +252,7 @@ def arc_place(mode: str, n: int, prev: float) -> float:
 
 def plan_ahead(cands: list[dict], cur: dict, cur_ratio: float, mode: str, history: list[dict], set_tracks: int,
                beat_only: bool, sims_of=None, keep: int = BEAM, depth: int = AHEAD,
-               liked: dict[int, float] | None = None) -> list[tuple[float, list[dict]]]:
+               liked: dict[int, float] | None = None, opening: bool = False) -> list[tuple[float, list[dict]]]:
     """Best chains after cur, best first, each starting with a different song: [(score, [next, ...])].
     sims_of(id): the sound likeness to that song."""
     es = sorted(t["a"]["energy"] for t in cands)
@@ -246,11 +269,11 @@ def plan_ahead(cands: list[dict], cur: dict, cur_ratio: float, mode: str, histor
         grown = []
         for tot, path in beams:
             last = path[-1] if path else cur
-            q = arc_place(mode, set_tracks + k, place(last["a"]["energy"]))
+            q = arc_place(mode, set_tracks + k, place(last["a"]["energy"]), opening)
             hist = history + [{"id": t["id"], "artist_key": t.get("artist_key")} for t in path]
             ranked = pick_next(cands, last, 1.0 if path else cur_ratio, mode, hist, set_tracks + k, beat_only,
                                ranked=12 if not path else 8, sims=sims_of(last["id"]) if sims_of else None,
-                               arc=(q, places), liked=liked)
+                               arc=(q, places), liked=liked, opening=opening)
             used = {t["id"] for t in path} | {cur["id"]}
             titles = {_base_title(t) for t in path + [cur]} - {""}
             for sc, t in ranked or []:

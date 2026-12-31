@@ -298,6 +298,24 @@ def main():
         while view()["requests"][1]["id"] != x["id"]:
             host("up", x["id"])
 
+        # the intro music: only on a TV that the host allowed, while nothing plays
+        tv = httpx.Client(base_url=PUB, headers={"cf-connecting-ip": "10.9.9.8"})
+        tv.get("/tv")
+        assert DJPAGE.post(HOST + "/api/prefs", json={"jingle": ids["Golf"]}).json()["jingle"]
+        ok("intro" not in call(tv, "tv", fresh=1) and tv.get("/tv/sound?intro=1").status_code == 403, "no intro music before Allow")
+        host("tv_ok", view()["tvs"]["ask"][0]["id"])
+        r = call(tv, "tv")
+        song = tv.get("/tv/sound?intro=" + r["intro"])
+        part = tv.get("/tv/sound?intro=1", headers={"range": "bytes=100-299"})
+        ok(not r["set"] and song.headers["content-type"] == "audio/mpeg" and len(song.content) > 10_000 and "private" in song.headers["cache-control"]
+           and part.status_code == 206 and part.content == song.content[100:300], "allowed, and nothing plays: it gets the intro music, in pieces too")
+        ok(tv.get("/tv/sound?sid=abc0").status_code == 403 and not DJPAGE.get(HOST + "/api/health").json()["running"] and not view()["tvs"]["on"][0]["plays"], "a TV can't start a set")
+        ok(guest().get("/tv/sound?intro=1").status_code == 403 and tv.post("/guest/intro", json={}).status_code in (404, 405), "guests don't")
+        assert DJPAGE.post(HOST + "/api/prefs", json={"jingle": 0}).json()["jingle"] is None
+        ok(call(tv, "tv")["intro"] == "" and tv.get("/tv/sound?intro=1").status_code == 403, "none picked: none plays")
+        host("tv_off", view()["tvs"]["on"][0]["id"])
+        ok(tv.get("/tv/sound?intro=1").status_code == 403, "removed: no more of it")
+
         # restart in the middle
         want = [r["tid"] for r in view()["requests"]]
         procs[0].kill()
@@ -309,7 +327,7 @@ def main():
 
         # play
         def listen():
-            with DJPAGE.stream("GET", HOST + "/stream.mp3", timeout=None) as r:
+            with DJPAGE.stream("GET", f"{HOST}/stream.mp3?start={DJPAGE.get(HOST + '/api/state').json()['set_id']}", timeout=None) as r:
                 for _ in r.iter_raw():
                     if stop.is_set():
                         return
@@ -435,6 +453,7 @@ def main():
         ok(set(r) == {"ok", "n"} and len(t) == 1 and t[0]["n"] == r["n"], "a TV asks with a number")
         ok(tv.post("/api/state", json={}).status_code == 403, "a TV can't use the guests' functions")
         ok(tv.get("/tv/sound").status_code == 403 and guest().get("/tv/sound").status_code == 403, "no sound for guests or before Allow")
+        ok(tv.get("/tv/sound?intro=1").status_code == 403 and guest().get("/tv/sound?intro=1").status_code == 403 and "intro" not in r, "no intro music either")
         host("tv_ok", t[0]["id"])
         r = call(tv, "tv")
         ok(r["ok"] and r["qr"]["d"] and view()["code"] not in json.dumps(r) and view()["tvs"]["on"][0]["here"], "allowed: the TV shows the party")
@@ -448,7 +467,7 @@ def main():
                     x = call(tv, "tv", sid="abc1", off=-300)
                     ok(s.headers["content-type"] == "audio/mpeg" and x["set"] and x["anchor"] is not None and view()["tvs"]["on"][0]["plays"], "allowed: it plays the stream")
                     d = x["desk"]
-                    ok(d and x["now"] and d["a"]["title"] == x["now"]["title"] and len(d["a"]["s"]) == 61 and d["a"]["parts"] and "desk" not in call(guest(), "state"), "it gets the decks, guests don't")
+                    ok(d and x["now"] and x["now"]["title"] in [d[k]["title"] for k in "ab" if d[k]] and len(d["a"]["s"]) == 61 and d["a"]["parts"] and "desk" not in call(guest(), "state"), "it gets the decks, guests don't")
                     host("tv_off", t[0]["id"])
                     cut = time.time()
             ok(cut and time.time() - cut < 3 and tv.get("/tv/sound").status_code == 403, "removed: the sound is cut")

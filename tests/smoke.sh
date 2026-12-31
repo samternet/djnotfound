@@ -27,7 +27,7 @@ for _ in $(seq 60); do get 19150/api/health >/dev/null 2>&1 && break; sleep 1; d
 curl -fsS --noproxy localhost -c "$T/cookies" -d "password=made-up-one&again=made-up-one" http://localhost:19150/login
 get 19150/api/state >/dev/null && echo "ok: chose a password and signed in"
 until_true 180 "studied the songs" "d['library']['analyzed'] >= 6"
-curl -sN -b "$T/cookies" --noproxy localhost http://localhost:19150/stream.mp3 -o "$T/set.mp3" & LISTEN=$!
+curl -sN -b "$T/cookies" --noproxy localhost "http://localhost:19150/stream.mp3?start=$(get 19150/api/state | python3 -c "import json,sys; print(json.load(sys.stdin)['set_id'])")" -o "$T/set.mp3" & LISTEN=$!
 until_true 60 "is playing" "d['running'] and d['set_tracks'] >= 1"
 sleep 15; curl -fsS -b "$T/cookies" --noproxy localhost -X POST http://localhost:19150/api/skip; echo
 until_true 200 "mixed into the next song" "d['set_tracks'] >= 2 and any(h.get('mix_id') for h in d['history'])"

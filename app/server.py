@@ -2,14 +2,18 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import contextlib
 import glob
+import hashlib
 import json
 import logging
 import os
+import re
 import secrets
 import socket
 import subprocess
+import threading
 import time
 
 import uvicorn
@@ -77,8 +81,16 @@ def _pick() -> str:
     return prefs.load(lib)["colour"] if lib else colour.ORANGE
 
 
+def _icon(file: str) -> str:
+    """An icon as an address that holds the picture: iPhones fetch icon files without the sign-in cookie."""
+    with open(os.path.join(config.WEB_DIR, file), "rb") as f:
+        return "data:image/png;base64," + base64.b64encode(f.read()).decode()
+
+
 def _paint(text: str) -> str:
-    return colour.paint(text, colour.shades(_pick()))
+    hues = colour.shades(_pick())
+    text = colour.paint(text, hues)
+    return re.sub(r"data:,((?:icon|tab)\.png)", lambda m: _icon(m[1]), text)
 
 
 login.paint = _paint
@@ -110,11 +122,12 @@ async def stream(request: Request):
         lead = float(request.query_params["lead"]) if "lead" in request.query_params else None
     except ValueError:
         lead = None
-    return _mp3(request, loop, sid, None if lead is None or lead != lead else lead)
+    return _mp3(request, loop, sid, None if lead is None or lead != lead else lead,
+                start_set=login.speaker(request), begin=request.query_params.get("start"))
 
 
 async def tv_sound(request: Request):
-    """The stream for a TV that the host allowed. Reaches the TV through the guests' page (see Split)."""
+    """The stream for a TV that the host allowed. Reaches the TV through the guests' page (see Split). Only the DJ page starts a set."""
     try:
         body = await request.json()
         tv = body.get("guest")
@@ -128,8 +141,12 @@ async def tv_sound(request: Request):
                 lambda: dj.party.tv_hears(tv, key), lambda: dj.party.tv_close(tv, key))
 
 
-def _mp3(request: Request, loop, sid: str | None, lead: float | None, may=lambda: True, over=lambda: None):
-    lid, q, burst = dj.subscribe(loop, sid, lead)
+def _mp3(request: Request, loop, sid: str | None, lead: float | None, may=lambda: True, over=lambda: None, start_set: bool = False, begin: str | None = None):
+    got = dj.subscribe(loop, sid, lead, start_set, begin)
+    if got is None:
+        over()
+        return JSONResponse({"ok": False, "reason": "nothing plays"}, status_code=409)
+    lid, q, burst = got
     synclog.info("stream %s: anchor %s, range %s, %s", sid, dj.anchor(sid or ""), request.headers.get("range"),
              (request.headers.get("user-agent") or "")[:80])
 
@@ -207,6 +224,14 @@ async def skip(request: Request):
     return JSONResponse(dj.skip())
 
 
+async def dj_set(request: Request):
+    """{op: "stop"}: this song is the last one. {op: "keep"}: take that back. A set starts with the stream (start=1)."""
+    op = (await request.json()).get("op")
+    if op not in ("stop", "keep"):
+        return JSONResponse({"ok": False}, status_code=400)
+    return JSONResponse(await asyncio.to_thread(dj.finish if op == "stop" else dj.keep_playing))
+
+
 async def reshuffle(request: Request):
     return JSONResponse(dj.reshuffle())
 
@@ -259,6 +284,8 @@ async def guest(request: Request):
     if op == "colours":  # only for the request page itself: guests can't ask for it
         return JSONResponse({"map": colour.shades(pick), "js": colour.script(pick)})
     status, out = await asyncio.to_thread(dj.party.guest, op, body)
+    if out.get("set") is False:  # an allowed TV, and nothing plays
+        out = {**out, "intro": await asyncio.to_thread(_intro_tag)}
     return JSONResponse({**out, "hue": pick} if op in ("state", "tv") else out, status_code=status)
 
 
@@ -307,6 +334,52 @@ async def jingle(request: Request):
     if not name or not os.path.isfile(path):
         return JSONResponse({"ok": False}, status_code=404)
     return FileResponse(path, headers={"Cache-Control": "no-cache"})
+
+
+_intro_lock, _intro_bad = threading.Lock(), set()
+
+
+def _intro_tag() -> str:
+    """The start-up music as it is now, in a word: another song or file gives another one. "" = none that plays."""
+    name = _jingle()
+    path = os.path.join(config.MUSIC_DIR, name)
+    if not name or not os.path.isfile(path):
+        return ""
+    s = os.stat(path)
+    tag = hashlib.sha256(f"{name}|{s.st_size}|{s.st_mtime_ns}".encode()).hexdigest()[:16]
+    return "" if tag in _intro_bad else tag
+
+
+def _intro_file() -> str | None:
+    """The start-up music as an MP3 without its tags: many TVs can't play the other kinds. Made once, kept until the song changes."""
+    folder = os.path.join(config.DATA_DIR, "intro")
+    with _intro_lock:
+        tag = _intro_tag()
+        out = os.path.join(folder, f"{tag}.mp3")
+        if not tag or os.path.isfile(out):
+            return out if tag else None
+        os.makedirs(folder, exist_ok=True)
+        for old in os.listdir(folder):
+            os.remove(os.path.join(folder, old))
+        try:
+            p = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", os.path.join(config.MUSIC_DIR, _jingle()), "-vn", "-map_metadata", "-1",
+                                "-ar", "44100", "-ac", "2", "-b:a", "192k", "-f", "mp3", out + ".tmp"], capture_output=True, timeout=50)
+        except subprocess.TimeoutExpired:
+            p = None
+        if p is None or p.returncode or not os.path.getsize(out + ".tmp"):
+            log.warning("the start-up music can't be played on TVs: %s", p.stderr.decode(errors="replace").strip()[-200:] if p else "it takes too long to convert")
+            _intro_bad.add(tag)
+            return None
+        os.replace(out + ".tmp", out)
+        return out
+
+
+async def tv_intro(request: Request):
+    """The start-up music for a TV that the host allowed. It plays there while the DJ doesn't."""
+    if not dj.party.tv_in(request.headers.get("x-tv")):
+        return JSONResponse({"ok": False}, status_code=403)
+    out = await asyncio.to_thread(_intro_file)
+    return FileResponse(out, media_type="audio/mpeg") if out else JSONResponse({"ok": False}, status_code=404)
 
 
 async def tracks(request: Request):
@@ -587,6 +660,7 @@ routes = [
     Route("/api/state", state),
     Route("/api/events", events),
     Route("/api/sync", sync, methods=["GET", "POST"]),
+    Route("/api/dj", dj_set, methods=["POST"]),
     Route("/api/skip", skip, methods=["POST"]),
     Route("/api/reshuffle", reshuffle, methods=["POST"]),
     Route("/api/settings", settings, methods=["POST"]),
@@ -617,7 +691,7 @@ routes = [
 app = login.guard(Starlette(routes=routes, lifespan=lifespan))
 
 
-guest_app = Starlette(routes=[Route("/guest/sound", tv_sound, methods=["POST"]), Route("/guest/{op}", guest, methods=["POST"])])
+guest_app = Starlette(routes=[Route("/guest/sound", tv_sound, methods=["POST"]), Route("/guest/intro", tv_intro), Route("/guest/{op}", guest, methods=["POST"])])
 
 
 class Split:

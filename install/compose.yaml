@@ -117,6 +117,8 @@ services:
     <<: *common
     image: ghcr.io/samternet/djnotfound-guests:${VERSION:-latest}
     cpu_shares: 256
+    environment:
+      TZ: ${TZ:-Etc/UTC}
     networks:
       party:
         aliases: [requests]

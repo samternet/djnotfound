@@ -2,6 +2,19 @@
 
 What changed in each version, newest first.
 
+## 1.2.51
+
+- When the TV calls a guest by name, that guest's phone says so. Who adds a song or does something else on the page within 75 seconds gets a cheer on the TV, and who doesn't gets a friendly roast.
+- New Year countdown: while a party is on, the TV and the guests' phones count down the last minute before midnight, with confetti at the end, and a heads-up 5 minutes before
+- Shake for the drop is a show of its own: it pushes everything else off the TV, the countdown shakes as hard as the phones do, and the drop lands with a flash, rays and confetti. The big screens on the TV and the phones now move in and out
+- The TV and the request page move with the music: titles glitch and the edges of the TV light up on the beat, more in high-energy songs and never in calm ones. New songs, the mix view and new lines in the lists slide in
+- Start DJ and Stop DJ buttons. Start DJ warms up with calm, slower songs and picks up the pace from song to song. Stop DJ lets the last song play to its end, then ends the set, and the party too if one is on. Until then, Keep playing takes it back
+- Play and pause is a button of its own, for the sound on this device only
+- The start-up music also plays on the TV screens you allowed, while no set is on, and they say that the admin will start it shortly. It fades out when the DJ starts, and each screen has a button to stop it
+- Only the DJ page starts the music. A TV screen plays or stops the sound of a set that is already on, for that screen alone
+- The DJ page and the request page have an icon of their own on a phone's home screen and in the browser tab
+- On iPhones, fast taps no longer zoom the request page in, and a page that is zoomed in can be pinched back to normal
+
 ## 1.2.5
 
 - The settings button on the DJ page is a gear

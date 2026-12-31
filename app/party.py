@@ -51,6 +51,7 @@ VOTE_S = 40                # guests vote this long on skipping the song
 HERE_S = 180               # a guest counts for the vote this long after the page last asked for news
 HYPES = 2                  # hypes that take a song to the front, at least; and more than half of the other guests here
 VOTED_OFF = 3              # points a guest loses when the others vote their song off; each fire is worth 1
+YEAR_FROM, YEAR_TO = 120, 15  # the New Year countdown: seconds the pages know of it before and after midnight
 RECAP_S = 24 * 3600       # guests can open their recap card this long after the party
 AWAY_S = 1800              # a guest whose page was closed this long at the end had left: a phone that was put away is no proof before
 TV_NAMES = 20              # guests' names a TV gets for its jokes
@@ -544,6 +545,8 @@ class Party:
         info = {t["id"]: t for t in (*self.dj._ahead_view(), *late, *fixed)}
         ready, first, asked = set(self.dj.queue), {t["id"] for t in fixed}, self._asked()
         line = []
+        if self.dj.closing:  # the last song plays: nothing follows it
+            ids, late = [], []
         for tid in dict.fromkeys([*(t["id"] for t in fixed), *ids, *(r["id"] for r in late), *(t["id"] for t in self.dj._ahead_view())]):
             r, t = asked.get(tid), songs.get(tid) or info.get(tid)
             if r:
@@ -691,10 +694,15 @@ class Party:
     def tv_sid(sid) -> str | None:
         return f"tv-{sid}" if isinstance(sid, str) and re.fullmatch("[a-z0-9]{1,24}", sid) else None
 
+    def tv_in(self, tv) -> bool:
+        """Whether the host allowed this TV."""
+        info = self.info
+        return bool(info) and isinstance(tv, str) and tv in info.get("tvs", {})
+
     def tv_open(self, tv) -> object | None:
         """A new sound stream for this TV, or None: only allowed ones get sound."""
         with self.dj.lock:
-            if not self.info or not isinstance(tv, str) or tv not in self.info.get("tvs", {}):
+            if not self.tv_in(tv):
                 return None
             key, live = object(), self._tv_live.setdefault(tv, [])
             live.append(key)
@@ -703,8 +711,7 @@ class Party:
 
     def tv_hears(self, tv: str, key: object) -> bool:
         """Asked before each piece of sound, so removing the TV or ending the party cuts it."""
-        info = self.info
-        return bool(info) and tv in info.get("tvs", {}) and key in self._tv_live.get(tv, ())
+        return self.tv_in(tv) and key in self._tv_live.get(tv, ())
 
     def tv_close(self, tv: str, key: object):
         with self.dj.lock:
@@ -789,9 +796,16 @@ class Party:
                 if len(self._tv_qr) > 7:
                     self._tv_qr = {}
                 self._tv_qr[link] = {"home": bool(self.home_url(host)), "size": len(m), "d": "".join(f"M{x} {y}h1v1h-1z" for y, r in enumerate(m) for x, v in enumerate(r) if v)}
-            return {"ok": True, "now": now, "line": line, "top": top, "qr": self._tv_qr[link], "eq": self.dj.equaliser(off), "desk": desk,
+            return {"ok": True, "now": now, "line": line, "top": top, "qr": self._tv_qr[link], "eq": self.dj.equaliser(off), "desk": desk, "year": self._year(),
                     "set": bool(self.dj.running), "anchor": a[0] if a else None, "jokes": jokes, "names": self._tv_names() if jokes else [],
                     "shake": self._shake_view(), "busy": jokes and bool(self._here())}
+
+    def _year(self) -> dict | None:
+        """The New Year countdown by this PC's clock (TZ). Seconds left, so the phones' own clocks don't matter."""
+        now = time.time()
+        year = time.localtime(now - YEAR_TO).tm_year + 1
+        left = time.mktime((year, 1, 1, 0, 0, 0, 0, 0, -1)) - now
+        return {"year": year, "in": round(left, 2)} if left < YEAR_FROM else None
 
     # ---- fires, and the DJ of the night
     def _on(self, now: dict | None) -> dict | None:
@@ -945,7 +959,7 @@ class Party:
             return {"ok": True, "name": self.info["names"].get(gid), "asked": ask["name"] if ask and not ask["no"] else None,
                     "paused": self.info["paused"], "blocked": gid in self.info["blocked"], "now": now, "vote": vote,
                     "list": self._list_key(), "line": line, "more": len(all_) - len(line), "done": mine, "mix": self._masked_mix(), **self._top(gid),
-                    "job": self._job(gid), "tv": self._tv_on(), "guess": self._guess_view(gid), "shake": self._shake_view(phone=True),
+                    "job": self._job(gid), "year": self._year(), "tv": self._tv_on(), "guess": self._guess_view(gid), "shake": self._shake_view(phone=True),
                     "left": max(0, prefs.load(self.lib)["per_guest"] - sum(r["guest"] == gid for r in self.waiting()))}
 
     def _list_key(self) -> str:
@@ -1013,6 +1027,8 @@ class Party:
                 return _no("The host has turned off requests from this phone")
             if self.info["paused"]:
                 return _no("Requests are paused right now. Try again a bit later.")
+            if self.dj.closing:
+                return _no("This is the last song. The party ends when it's over.")
             if not self.lib.ready:
                 return _no("The DJ is still starting. Try again in a minute.")
             vid = None

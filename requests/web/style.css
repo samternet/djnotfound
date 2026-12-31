@@ -146,6 +146,7 @@ footer { position: sticky; bottom: 0; margin: auto calc(-1 * var(--side)) calc(-
 @media (max-width: 999px) {
   /* no page zoom: pinch and double tap off, scrolling stays. iPhones also zoom in on text boxes under 16px, so keep those larger */
   html, body, #view, dialog, button, a { touch-action: pan-x pan-y; }
+  html.zoomed, html.zoomed * { touch-action: auto !important; }  /* zoomed in anyway: let people pinch back out */
   html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
   body { position: fixed; inset: 0 0 auto; height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
   #view { flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; }
@@ -244,7 +245,25 @@ dialog:focus { outline: none; }
 .pick b { font-size: 18px; }
 
 #yours-n { margin-bottom: -6px; }
-#shake { position: fixed; z-index: 6; inset: 0; width: 100%; padding: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: var(--hot); color: var(--bg); touch-action: none; -webkit-user-select: none; user-select: none; }
-#shake .big { font-family: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif; font-weight: 700; font-size: min(30vw, 150px); line-height: 1.06; }
-#shake .n { color: inherit; font-size: 90px; min-height: 98px; }
+#shake { position: fixed; z-index: 6; inset: 0; width: 100%; padding: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; overflow: hidden; background: var(--hot); color: var(--bg); touch-action: none; -webkit-user-select: none; user-select: none; }
+#shake .big { font-family: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif; font-weight: 700; font-size: min(23vw, 13vh, 130px); line-height: 1.06; }
+#shake .n { color: inherit; font-size: min(72vw, 44vh, 380px); line-height: 1; will-change: transform; }
+#shake .n:empty { display: none; }
+#shake.hold { background: #0c0204; color: var(--ink); }
+#shake.boom .big { font-size: min(40vw, 40vh, 260px); }
+#shake > * { position: relative; }
+#shake .bit, #year .bit { position: absolute; top: 0; width: 10px; height: 18px; }
 #shake-p { font-size: 21px; font-weight: 600; }
+#year { position: fixed; z-index: 7; inset: 0; width: 100%; padding: 24px; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: var(--bg); color: var(--ink); text-align: center; touch-action: none; -webkit-user-select: none; user-select: none; }
+#year.new { background: var(--hot); color: var(--bg); }
+#year b { font-family: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif; font-size: min(13vw, 64px); line-height: 1.06; }
+#year .n { color: inherit; font-size: min(44vw, 220px); line-height: 1; }
+#yr-p { min-height: 28px; font-size: 19px; font-weight: 600; }
+@media (prefers-reduced-motion: no-preference) {
+  #year { animation: up .6s cubic-bezier(.2,1.1,.4,1); }
+  #year .pop { animation: slam .4s cubic-bezier(.2,1.6,.4,1); }
+  #year .pop2 { animation: slam2 .4s cubic-bezier(.2,1.6,.4,1); }
+}
+@keyframes up { from { transform: translateY(100%); } }
+@keyframes slam { from { opacity: 0; transform: scale(2.4); } }
+@keyframes slam2 { from { opacity: 0; transform: scale(2.4); } }

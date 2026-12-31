@@ -43,12 +43,13 @@ function jumpBy(err) {  // move playback by -err seconds, only inside what is bu
   }
   return false;
 }
+let starting = false;  // Start DJ was pressed here and the set doesn't run yet
 const newStream = () => {
   sid = `${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
   anchor = null; conn = 0; setId = null; base = null; playingAt = 0; offs = []; errs = []; syncErr = null;
   calibrated = false; rateTry = null;
   setRate(1);
-  return `/stream.mp3?sid=${sid}&lead=${startLead.toFixed(2)}`;
+  return `/stream.mp3?sid=${sid}&lead=${startLead.toFixed(2)}${starting && S ? `&start=${S.set_id}` : ""}`;
 };
 async function fetchAnchor() {
   const mySid = sid;
@@ -104,7 +105,8 @@ const post = (url, body) => fetch(url, {
 
 // ------------------------------------------------------------ playback
 const setOn = (v) => { on = v; document.body.classList.toggle("on", v); };
-function start() {
+function start(begin) {  // begin: Start DJ. Without it this device only joins the set that runs
+  starting = begin === true;
   if (!jingle.paused) jingle.pause();
   setOn(true);
   audio.src = newStream();
@@ -115,7 +117,7 @@ function start() {
   if (S) render(S0);
 }
 function stop() {
-  setOn(false);
+  setOn(starting = false);
   clearTimeout(retry);
   sid = null; anchor = null; base = null; offs = []; errs = []; syncErr = null;
   setRate(1);
@@ -125,7 +127,11 @@ function stop() {
   if (S) render(S0);
 }
 power.onclick = () => (on ? stop() : start());
-$("#go").onclick = start;
+$("#go").onclick = () => start(true);
+$("#dj").onclick = async () => {
+  const keep = S && S.closing, r = await post("/api/dj", { op: keep ? "keep" : "stop" });
+  flash(r.ok ? (keep ? "The set goes on" : "This is the last song") : r.reason ? cap(r.reason) : "That didn't work");
+};
 
 // ------------------------------------------------------------ computer: live equaliser of what this browser plays
 // Never on iPhone/iPad: routing the stream through Web Audio can stop background playback there.
@@ -373,7 +379,7 @@ function tick() {
     k.more.hidden = !d;
     k.cv.hidden = !d;
     if (!d) {
-      for (const [x, v] of [[k.st, "Empty"], [k.mt, "Picking the next song"], [k.ms, ""], [k.ttl, S.live_deck ? "Picking the next song" : "Loading the first song"], [k.by, ""], [k.sec, ""], [k.time, ""], [k.facts, ""]]) setText(x, v);
+      for (const [x, v] of [[k.st, "Empty"], [k.mt, S.closing ? "No more songs" : "Picking the next song"], [k.ms, ""], [k.ttl, S.closing ? "No more songs" : S.live_deck ? "Picking the next song" : "Loading the first song"], [k.by, ""], [k.sec, ""], [k.time, ""], [k.facts, ""]]) setText(x, v);
       shape += `|-${k.big}`;
       continue;
     }
@@ -458,7 +464,9 @@ const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 let S0 = null, libShown = "";
 function render(raw) {
   if (raw !== S0) { S0 = raw; stateAt = performance.now(); }
-  const s = S = fixSides(raw), L = s.library, set = s.settings, t = s.transition, live = s.live_deck;
+  if (raw.running) starting = false;
+  else if (on && !starting) return stop();  // the set is over: only Start DJ begins a new one
+  const s = S = fixSides(raw), last = s.closing, L = s.library, set = s.settings, t = s.transition, live = s.live_deck;
   repaint(s.hue);
   renderBoot(s);
   document.body.classList.toggle("run", s.running);
@@ -469,15 +477,17 @@ function render(raw) {
     setText($("#off-t"), on ? "Starting the set" : "Ready to play");
     setText($("#off-s"), L.analyzed < 2 ? `Waiting for songs: ${L.analyzed} of ${L.total} analysed.` : `The DJ mixes ${set.pool && set.pool.type !== "all" ? "your pick of songs" : `your ${n0(L.analyzed)} songs`} live.`);
   }
-  setText($("#mix-name"), t ? t.name || t.type : "Planning the next mix");
+  setText($("#mix-name"), t ? t.name || t.type : last ? "Last song" : "Planning the next mix");
   // the planner writes A for the song going out and B for the one coming in: name the decks as they are shown
   const outB = s.out_deck && SIDE[s.out_deck.id] === "B";
-  setText($("#mix-desc"), t ? (outB ? t.desc.replace(/\b[AB]\b/g, (m) => (m === "A" ? "B" : "A")) : t.desc) : "The DJ is picking how to mix into the next song.");
+  setText($("#mix-desc"), t ? (outB ? t.desc.replace(/\b[AB]\b/g, (m) => (m === "A" ? "B" : "A")) : t.desc) : last ? "Nothing is mixed in after it." : "The DJ is picking how to mix into the next song.");
   if (!t) setStyle($("#mix-prog"), "width", "0%");
   const o = s.out_deck, n = s.in_deck, fit = o && n ? camelotFit(o.key, n.key) : null;
   setText($("#mix-keys"), o && n ? `Keys ${o.key || "?"} to ${n.key || "?"}${fit == null ? "" : fit ? ", fit" : ", clash"}` : "");
   setText($("#mix-tempo"), o && n ? `${Math.round(o.play_bpm)} to ${Math.round(n.bpm)} BPM` : "");
-  const msg = s.message || (s.rubberband === false ? "ffmpeg without Rubber Band: lower-quality tempo matching" : "");
+  setText($("#dj"), last ? "Keep playing" : "Stop DJ");
+  for (const b of ["#skip", "#mini-skip", "#other"]) $(b).disabled = !!last;
+  const msg = last ? `Last song. The DJ stops when it ends, in ${fmt(last.in)}${s.party && s.party.on ? ", and the party ends too" : ""}.` : s.message || (s.rubberband === false ? "ffmpeg without Rubber Band: lower-quality tempo matching" : "");
   setText($("#msg"), msg); $("#msg").hidden = !msg;
   // settings
   for (const k of ["mode", "length"]) document.querySelectorAll(`#${k} button`).forEach((x) => x.setAttribute("aria-pressed", x.dataset.v === set[k]));
@@ -963,7 +973,7 @@ function renderLine(s) {
   const key = JSON.stringify([line, editing, next && next.id]);
   if (key === lineKey) return;
   lineKey = key; LINE = line;
-  setText($("#q-after"), next ? `After ${next.title}, which is next on deck ${SIDE[next.id]}.` : line.length ? "" : s.running ? "The DJ is planning the next songs." : "Add songs, or let the DJ choose once the set starts.");
+  setText($("#q-after"), next ? `After ${next.title}, which is next on deck ${SIDE[next.id]}.` : line.length ? "" : s.closing ? "The DJ stops after the last song." : s.running ? "The DJ is planning the next songs." : "Add songs, or let the DJ choose once the set starts.");
   $("#q-after").hidden = !$("#q-after").textContent;
   $("#q-edit").hidden = !line.some((x) => x.req || x.own);
   if ($("#q-edit").hidden) editing = false;

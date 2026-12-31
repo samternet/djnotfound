@@ -20,9 +20,9 @@ How to set it up, step by step. What it is and what it looks like: see the [fron
    docker compose up -d
    ```
 
-5. Open <http://localhost:9150>, choose a password for the DJ page and press play.
+5. Open <http://localhost:9150>, choose a password for the DJ page and press **Start DJ**.
 
-The first start downloads the app, about 350 MB. Then the DJ studies your songs, about 1 to 2 hours for 3,000 songs. You can press play after the first few; the mixes get more varied as more songs are ready.
+The first start downloads the app, about 350 MB. Then the DJ studies your songs, about 1 to 2 hours for 3,000 songs. You can press Start DJ after the first few; the mixes get more varied as more songs are ready.
 
 > **Two things to know**
 >

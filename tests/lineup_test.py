@@ -21,7 +21,7 @@ def make(fixed=(), queue=(), late=(), ahead=(), reqs=(), now=None, unnamed=()):
     imports = N(coming=lambda: list(late), rows={})
     p.lib = N(ready=True, imports=imports, candidates=lambda: [], get_setting=lambda k: None)
     p.dj = N(lock=lock, queue=list(queue), nxt=N(track=fixed[-1]) if fixed else None, coming=lambda: list(fixed),
-             _by_id=lambda: {i: song(i) for i in range(100)}, _ahead_view=lambda: list(ahead), desk=lambda *off: None, equaliser=lambda *off: None, mix=lambda: None, now_playing=lambda *off: dict(now) if now else None, running=True, anchor=lambda sid: (12.5, 1, "x", 0))
+             _by_id=lambda: {i: song(i) for i in range(100)}, _ahead_view=lambda: list(ahead), desk=lambda *off: None, equaliser=lambda *off: None, mix=lambda: None, now_playing=lambda *off: dict(now) if now else None, running=True, closing=False, anchor=lambda sid: (12.5, 1, "x", 0))
     p._recap, p.kept = None, {}
     p._guess, p._shake, p._told, p._tv_seen, p._tv_live, p._shook, p._drop_at = None, None, set(), {}, {}, 0.0, (0.0, None)
     p.lib.set_setting = p.kept.__setitem__
@@ -151,7 +151,7 @@ for old in ({}, {"code": "Ab3dE-xyz"}, {"code": "123456", "in": [ME]}, {"code": 
     db.executemany("INSERT INTO requests(pos,guest,tid,title,made,state,at,name,pub) VALUES(?,?,5,'T5',1,'waiting',1,?,?)",
                    [(1, OTHER, "Zed", 1), (2, "q" * 22, "Private", None)])
     lib = N(lock=threading.RLock(), db=db, ready=False, imports=N(coming=list, rows={}), get_setting=kept.get, set_setting=kept.__setitem__)
-    p = Party(N(lib=lib, lock=threading.RLock(), queue=[], nxt=None, cur=None, mode="flow", fit_scores=lambda: (None, {}), coming=list, _ahead_view=list, desk=lambda *off: None, equaliser=lambda *off: None, mix=lambda: None, now_playing=lambda *off: None, on_deck=lambda t: False))
+    p = Party(N(lib=lib, lock=threading.RLock(), queue=[], closing=False, nxt=None, cur=None, mode="flow", fit_scores=lambda: (None, {}), coming=list, _ahead_view=list, desk=lambda *off: None, equaliser=lambda *off: None, mix=lambda: None, now_playing=lambda *off: None, on_deck=lambda t: False))
     code = p.view()["code"]
     assert len(p.info["key"]) == 16 and kept["party"]["key"] == p.info["key"]
     assert re.fullmatch("[0-9]{6}", code) and kept["party"]["code"] == code, old

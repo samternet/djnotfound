@@ -6,6 +6,9 @@
 <meta name="theme-color" content="#22090d">
 <title>DJ Not Found: request a song</title>
 <link rel="preload" href="/fonts/condensed-700-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" type="image/png" href="data:,tab.png">
+<link rel="apple-touch-icon" href="data:,icon.png">
+<meta name="apple-mobile-web-app-title" content="Requests">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -189,6 +192,7 @@
   <p>The DJ has it planned and won't tell. You get one guess. A right one is a point.</p>
   <div id="picks"></div>
 </dialog>
+<button id="year" type="button" hidden><b id="yr-h"></b><span id="yr-n" class="n"></span><span id="yr-p"></span></button>
 <button id="shake" type="button" hidden><b id="shake-h" class="big"></b><span id="shake-n" class="n"></span><span id="shake-p"></span></button>
 <dialog id="rename" tabindex="-1" aria-labelledby="re-h">
   <form>

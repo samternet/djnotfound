@@ -34,7 +34,7 @@
       most = innerWidth < 900 && lap ? orb ? 2.2 : 3.8 : orb ? lap ? 1.7 : 2.5 : (lap ? 2.4 : 4) - ($("song").hidden ? 0 : lap ? .5 : 1.4),
       sizes = lap ? [1.3, 1.1, .92, .76, .62, .5, .42, .36, .3] : [2.1, 1.8, 1.5, 1.24, 1, .84, .7, .6, .5],
       line = lap ? [.18, .165, .15, .135] : [.36, .32, .28, .25, .22], decks = lap ? [.24, .21, .18, .16, .14] : [.42, .36, .31, .27, .24];
-    if ($("party").hidden) return;
+    if ($("party").hidden || away) return;  // measured once everything is back in its place
     $("top").style.fontSize = ""; $("party").className = "";
     if (orb) sizes = lap ? sizes.slice(2) : sizes.slice(3);
     for (n = 0; n < 30; n++) {
@@ -58,8 +58,88 @@
     sharp();
   }
 
+  // ---- big screens push the party off the screen, from the left. After them everything flies back in from its own side
+  var PIECES = ["orb", "bar", "now", "song", "desk", "eq", "queue", "log", "card", "stars"], holds = {}, pushed = false, away = false, asleep = false, turnNo = 0, finish = null, spoken = "",
+    calm = !!window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var playing = [];  // the short moves on now: [element, class, timer]. A big screen ends them all
+  function quiet() { return calm || away || asleep || pushed || $("party").hidden || !$("year").hidden; }
+  function rest(x) { var i = playing.indexOf(x); if (i < 0) return; playing.splice(i, 1); clearTimeout(x[2]); x[0].classList.remove(x[1]); x[0].style.animationDelay = ""; }
+  function kick(e, cls, ms, wait) {  // one short move, named by a class in tv.css
+    var x = [e, cls, 0], i;
+    if (!e || !e.classList || quiet()) return;
+    for (i = 0; i < playing.length; i++) if (playing[i][0] === e) return;
+    if (wait) e.style.animationDelay = wait.toFixed(2) + "s";
+    e.classList.add(cls); playing.push(x);
+    x[2] = setTimeout(function () { rest(x); }, ms + (wait || 0) * 1000);
+  }
+  function bare() { while (playing.length) rest(playing[0]); for (var i = 0, s; i < PIECES.length; i++) { s = $(PIECES[i]).style; s.transition = s.transform = s.transformOrigin = ""; } }
+  function standing() {  // what shows now, and where
+    var out = [], i, e, r, k, x;
+    for (i = 0; i < PIECES.length && !$("party").hidden; i++) {
+      e = $(PIECES[i]); r = e.getBoundingClientRect(); x = r.left;
+      if (e.hidden || !r.width) continue;
+      if (i === 0 && spot) { k = r.width / e.width; x += (spot[0] - spot[2] * 1.2) * k; e.style.transformOrigin = spot[0] * k + "px " + spot[1] * k + "px"; }  // the ball, not its canvas
+      out.push({ e: e, id: PIECES[i], x: x, right: r.right, y: r.top, low: r.bottom });
+    }
+    return out;
+  }
+  function push(panel, all) {
+    var list = [], begun = time(), w = innerWidth, end = w * 1.08, no, i;
+    if (finish) finish();
+    no = ++turnNo;
+    if (all) { bare(); list = standing(); away = true; $("stage").className = "shove"; }
+    for (i = 0; i < list.length; i++) list[i].e.style.transition = "none";
+    function put(edge) {
+      for (var i = 0, d; i < list.length; i++) {
+        d = edge - list[i].x;
+        if (d > 0) list[i].e.style.transform = "translateX(" + d.toFixed(1) + "px) rotate(" + (d / w * (i ? i % 2 ? 9 : -7 : 200)).toFixed(2) + "deg)";
+      }
+    }
+    finish = function () { finish = null; turnNo++; asleep = true; panel.style.transform = ""; put(end); };
+    function step() {
+      if (no !== turnNo) return;
+      var p = (time() - begun) / .8, edge;
+      if (p >= 1) return finish();
+      edge = p * p * (3 - 2 * p) * end;
+      panel.style.transform = "translateX(" + (Math.min(w, edge) - w).toFixed(1) + "px)";
+      put(edge);
+      requestAnimationFrame(step);
+    }
+    step();
+  }
+  function enter() {
+    var list, w = innerWidth, h = innerHeight, no = ++turnNo, i, x, s;
+    if (calm || $("party").hidden) { $("stage").className = ""; return; }
+    list = standing(); away = true; $("stage").className = "shove";
+    for (i = 0; i < list.length; i++) {
+      x = list[i]; s = x.e.style; s.transition = "none";
+      s.transform = x.id === "orb" ? "scale(.02) rotate(-200deg)" : x.id === "bar" ? "translateY(" + (-x.low - 20) + "px)"
+        : x.id === "queue" || x.id === "log" || x.id === "eq" ? "translateY(" + (h - x.y + 20) + "px)"
+        : x.id === "card" || x.id === "stars" ? "translateX(" + (w - x.x + 40) + "px) rotate(9deg)" : "translateX(" + (-x.right - 40) + "px) rotate(-5deg)";
+    }
+    i = $("stage").offsetWidth;  // the browser takes the start in before it moves
+    for (i = 0; i < list.length; i++) { s = list[i].e.style; s.transition = "transform .95s cubic-bezier(.18,1.25,.4,1) " + (i * .06).toFixed(2) + "s"; s.transform = "none"; }
+    setTimeout(function () { if (no !== turnNo) return; bare(); away = false; $("stage").className = ""; fit(); }, 1700);
+  }
+  function cover(who, now, panel, cut) {
+    if (!!holds[who] === now) return;
+    holds[who] = now;
+    if (now) {
+      if (cut || calm) { if (!pushed) { bare(); turnNo++; away = asleep = true; } }
+      else push(panel, !pushed);
+      pushed = true;
+    }
+    else if (!holds.joke && !holds.year) {
+      if (finish) finish();
+      pushed = away = asleep = false; bare(); fit(); enter();
+    }
+  }
+
   // ---- before the party screen: one message
   function say(top, big, text, low) {
+    var words = [top, big, text].join("|");
+    if ($("msg").hidden || words !== spoken) $("msg").className = $("msg").className === "in" ? "in2" : "in";
+    spoken = words;
     $("msg").hidden = false; $("party").hidden = $("orb").hidden = true;
     put("m-top", top); put("m-big", big); put("m-text", text); put("m-low", low);
     $("m-big").className = top ? "num" : "";
@@ -67,6 +147,7 @@
     levels = song = plan = null;
     wipe();
     stop();
+    hush = false; tune = ""; soften(true);
   }
 
   function awards(list) {  // under the goodbye: who did what
@@ -84,46 +165,56 @@
     var first = $("party").hidden, now = s.now, key = now ? JSON.stringify([now.title, now.artist]) : "";
     $("msg").hidden = true; $("party").hidden = false; $("orb").hidden = !orb;
     last = s;
-    if (first) { size(); if (TV || isFull()) $("play").focus(); }  // OK on the remote then presses Play
-    if (first || key === song) return fill(s);
+    if (first) { size(); if (TV || isFull()) main().focus(); }  // OK on the remote then presses Play
+    if (first || key === song) { fill(s); if (first && !pushed) enter(); return; }
     song = key;
     $("now").className = "away";  // a new song: the old one fades out first
     setTimeout(function () { fill(s); $("now").className = ""; }, 300);
   }
+  var lined = null, starred = null, burning = ["", 0];  // what the lists and the flame showed last, so only news moves
   function fill(s) {
-    var now = s.now, qr = $("qr"), box, i, x, d, none = s.set ? "The music starts soon" : "Nothing is playing yet";
+    var now = s.now, qr = $("qr"), box, i, x, d, keys, none = s.set ? "The music starts soon" : "The admin will start the set shortly";
     song = now ? JSON.stringify([now.title, now.artist]) : "";
     $("lead").textContent = now ? "Now Playing" : "";
     if ($("title").textContent !== (now ? now.title || "" : none)) { put("title", now ? now.title : none); }
-    put("artist", now ? now.artist : s.set || want ? "" : "Press Play here to start the music.");
+    put("artist", now ? now.artist : s.set ? "" : press());
     $("by").hidden = !now || !now.by && now.fires === null;
     put("who", now && now.by ? "Requested by " + now.by + (now.job ? ", " + now.job : "") : now && now.fires !== null ? "Requested by a guest" : "");
     $("fires").textContent = now && now.fires || "";
     $("flame").style.display = now && now.fires ? "" : "none";
+    if (now && burning[0] === song && now.fires > burning[1]) kick($("flame"), "leap", 700);
+    burning = [song, now && now.fires || 0];
     if ($("qr-d").getAttribute("d") !== s.qr.d) {
       qr.setAttribute("viewBox", "-4 -4 " + (s.qr.size + 8) + " " + (s.qr.size + 8));
       $("qr-d").setAttribute("d", s.qr.d);
       $("wifi").hidden = !s.qr.home;
     }
-    box = $("next"); box.textContent = "";
+    box = $("next"); box.textContent = ""; keys = [];
     for (i = 0; i < s.line.length; i++) {
       x = s.line[i]; d = el("div");
       if (!lap) d.appendChild(el("small", ["Next", "Then", "After that", ""][i] + (x.by ? ", from " + x.by : x.secret ? ", guess it on your phone" : ", autopicked")));
       d.appendChild(el("b", x.title || "A song from YouTube"));
       if (lap) d.appendChild(el("small", x.by || (x.secret ? "Guess it on your phone" : "Autopicked")));
       box.appendChild(d);
+      keys.push(x.title + "|" + x.by);
+      if (lined && lined[i] !== keys[i]) kick(d, "slide", 600, i * .09);
     }
+    lined = keys;
     $("queue").style.visibility = s.line.length ? "" : "hidden";
     $("queue").hidden = !lap && !$("desk").hidden;
     $("stars").hidden = !s.top.length;
-    box = $("top"); box.textContent = "";
+    box = $("top"); box.textContent = ""; keys = [];
     for (i = 0; i < s.top.length; i++) {
       x = s.top[i]; d = el("div");
       d.appendChild(el("span", x.n, "n"));
       d.appendChild(el("b", x.name || "A guest"));
       d.appendChild(el("small", x.points + (x.points === 1 ? " point" : " points")));
       box.appendChild(d);
+      keys.push([x.name, x.points]);
+      if (starred && (!starred[i] || starred[i][0] !== x.name)) kick(d, "slide", 600, i * .09);
+      else if (starred && starred[i][1] !== x.points) kick(d.lastChild, "leap", 700);
     }
+    starred = keys;
     fit();
   }
 
@@ -147,7 +238,8 @@
   function answer(s, sent, off, mine) {  // returns the seconds until the next question, 0 for none
     if (!s) { if (Date.now() - answered > 20000) $("lost").hidden = false; return 5; }
     answered = Date.now(); $("lost").hidden = true; fresh = false; repaint(s.hue);
-    if (s.ok) { was = true; if (want && mine === sid && typeof s.anchor === "number") anchor = s.anchor; show(s); hear(s.eq, sent, off); plan = s.desk || null; shake = s.shake || null; return 4; }
+    count12(s.ok && s.year, (sent + time()) / 2);
+    if (s.ok) { was = true; if (want && mine === sid && typeof s.anchor === "number") anchor = s.anchor; joins(s.set); show(s); hear(s.eq, sent, off); tunes(s.intro || ""); plan = s.desk || null; felt(s.shake); return 4; }
     if (s.n) { say("Waiting for the DJ", s.n, "Open Party in the DJ app and allow the screen with this number.", !FULL ? "" : TV ? "Press OK on the remote for full screen." : lap ? "Click anywhere for full screen." : ""); return 2; }
     if (s.closed) { fresh = true; was = was || !!s.awards; say("", was ? "DJ still not found. Great night, though." : "The party hasn't started", "Leave this page open. A number for the DJ shows here when " + (was ? "the next one starts." : "it does.")); awards(s.awards || []); return 6; }
     if (s.full) { fresh = true; say("", "Too many screens are waiting", "This one tries again by itself."); return 15; }
@@ -172,7 +264,7 @@
   }
   function draw() {
     requestAnimationFrame(draw);
-    if ($("party").hidden) return;
+    if ($("party").hidden) { if (glow) edge.style.opacity = glow = 0; return; }
     var t = time(), own = heard(), dt = Math.min(.1, t - drawn), pull = 1 - Math.exp(-dt / (levels ? .02 : .15)), i;
     drawn = t; dt = Math.max(dt, .001);
     for (i = 0; i < BANDS; i++) {
@@ -181,8 +273,9 @@
     }
     own = levels && plan ? (own === null ? t - clock : own) + .02 : null;
     decks(own);
+    pulse(own, dt);
     jokes(own);
-    if (orb) round(t, dt, own);
+    if (orb && !asleep) round(t, dt, own);  // nobody sees the sphere behind a big screen
   }
 
   // ---- what the DJ does, at the mix time this screen plays. All of it comes from the plan the mixer follows (app/desk.py)
@@ -242,6 +335,7 @@
       $("now").hidden = $("eq").hidden = mixing; $("queue").hidden = mixing && !lap;
       if (mixing) name(m);
       fit();
+      if (mixing) kick($("desk"), "come", 700); else if (!small) kick($("song"), "come", 700);
     }
     if (last && last.now) write($("lead"), !mixing ? "Now Playing" : t < m.start ? "Next mix" : "Look, no hands");
     if (mixing) mix(m, t); else if (cur) solo(cur, cur === plan.a ? m : null, t);
@@ -336,18 +430,93 @@
     return h;
   }
   var shake = null;  // {id, at, n, here}: the phones are asked to shake before this drop; then it gets no other joke
-  function wipe() { joke = near = null; if (!box.hidden) { box.hidden = true; box.className = ""; said.textContent = ""; } }
-  function tell(text, cls) {  // as large as fits: a name is never cut
-    var w = innerWidth, h = innerHeight, size = cls === "num" ? Math.min(w * .3, h * .6) : Math.min(w * .115, h * .2), i;
-    if (!box.hidden && said.textContent === text) return;
-    if (box.hidden) { box.className = joke.kind; box.hidden = false; }
-    said.textContent = text; said.style.wordWrap = "normal";
+  var heat = 0, seen = 0, jolt = 0, felt_at = 0, leaving = 0;  // heat: how hard the phones shake now, 0 to 1 and a bit
+  function felt(x) {
+    shake = x || null;
+    if (!shake || !joke || joke.id !== shake.id || typeof shake.hits !== "number") return;
+    heat = Math.min(1.3, heat + Math.max(0, shake.hits - seen) / (5 * Math.max(1, shake.here)));
+    seen = shake.hits;
+  }
+  function gone() {
+    clearTimeout(leaving); leaving = heat = jolt = 0;
+    box.hidden = true; box.className = "";
+    $("jk").textContent = $("jk-top").textContent = $("jk-low").textContent = ""; $("jk").style.transform = $("fill").style.transform = "";
+    $("jk").appendChild(said = el("p")); said.id = "joke-t";
+  }
+  function wipe() {
+    joke = near = null;
+    if (box.hidden || leaving) return;
+    cover("joke", false);
+    if (calm || $("party").hidden) return gone();
+    box.className += " bye"; leaving = setTimeout(gone, 480);
+  }
+  function tell(text, cls, top, low) {  // as large as fits: a name is never cut
+    var w = innerWidth, h = innerHeight, size = cls ? Math.min(w * .3, h * (top ? .5 : .6)) : Math.min(w * .115, h * .2), old = said, i;
+    if (leaving) gone();
+    if (box.hidden) { gone(); old = said; box.className = joke.kind; box.hidden = false; rays(); cover("joke", true, box, joke.kind === "crash"); }
+    else if (said.textContent === text) { write($("jk-top"), top || ""); write($("jk-low"), low || ""); return; }
+    write($("jk-top"), top || ""); write($("jk-low"), low || "");
+    $("jk-top").style.fontSize = Math.round(Math.min(w * .1, h * .15)) + "px"; $("jk-low").style.fontSize = Math.round(Math.min(w * .05, h * .07)) + "px";
+    old.removeAttribute("id"); old.className = "out";  // the old words fly out while the new ones land
+    setTimeout(function () { if (old.parentNode) old.parentNode.removeChild(old); }, 280);
+    said = el("p", text, cls || ""); said.id = "joke-t"; said.style.wordWrap = "normal"; $("jk").appendChild(said);
     for (i = 0; i < 14; i++) {
       said.style.fontSize = Math.round(size) + "px";
       if (said.scrollWidth <= said.clientWidth + 1 && said.offsetHeight <= h * .86) break;
       size *= .88;
     }
     said.style.wordWrap = "";
+  }
+  function look(cls) { cls = joke.kind + (cls ? " " + cls : ""); if (box.className !== cls) box.className = cls; }
+  function react(left, base) {  // the number shakes as hard as the phones do; after the drop the word jumps with the bass
+    var t = time(), dt = Math.min(.1, t - felt_at), level, a, w = innerWidth, size;
+    felt_at = t; heat *= Math.exp(-dt / .9); jolt *= Math.exp(-dt * 3.2);
+    if (calm) return;
+    level = left > 0 ? Math.pow(Math.min(1, Math.max(heat, base)), .6) : 0; a = level + jolt;
+    size = 1 + .28 * level + (left > 0 ? 0 : (high[0] + high[1] + high[2]) / 3 * (left > -2.4 ? .16 : .05));
+    if (left > 0 && left < .4) size *= left / .4;  // sucked in, right before the drop
+    $("jk").style.transform = "translate(" + (a * w * .02 * (Math.sin(t * 47) + .5 * Math.sin(t * 83))).toFixed(1) + "px," + (a * w * .013 * Math.sin(t * 59)).toFixed(1) + "px) rotate(" + (a * 6 * Math.sin(t * 37)).toFixed(2) + "deg) scale(" + size.toFixed(3) + ")";
+    $("fill").style.transform = "scaleY(" + level.toFixed(3) + ")";
+    return level;
+  }
+  function rays() {  // drawn when the big screen appears, with as many pixels as it shows, so the drop has only to turn them
+    var c = $("rays"), side = Math.ceil(Math.sqrt(innerWidth * innerWidth + innerHeight * innerHeight)) + 4, px = Math.min(3200, Math.round(side * Math.min(2, window.devicePixelRatio || 1))), g = c.getContext("2d"), i;
+    if (c.width !== px) c.width = c.height = px;
+    c.style.width = c.style.height = side + "px"; c.style.margin = -side / 2 + "px 0 0 " + -side / 2 + "px";
+    g.clearRect(0, 0, px, px); g.fillStyle = hue("#ff9a77");
+    for (i = 0; i < 12; i++) { g.beginPath(); g.moveTo(px / 2, px / 2); g.arc(px / 2, px / 2, px / 2, i * Math.PI / 6, (i + .5) * Math.PI / 6); g.fill(); }
+  }
+  function boom(power) {  // the drop: a flash, rings, turning rays, and confetti in three waves
+    var i, mine = joke;
+    joke.done = true; look("boom"); jolt = 1.6; burst(power);
+    if (power > .2) for (i = 1; i < 3; i++) setTimeout(function () { if (joke === mine) burst(.35 * power); }, i * 750);
+  }
+  // a guest who is called has some time to do something on the phone. The guests' page server keeps the time and knows who did (calls() in requests/server.py)
+  var wanted = "", called = null, judged = 0;
+  function task(who) { return called && called.name === who && called.state === "wait" ? "Add a song, or throw something at this screen. You have " + called.left + " seconds." : ""; }
+  function verdict() {  // the end of a call: true while it is on the screen
+    if (joke && joke.kind === "call") {
+      if (time() > joke.until) { wipe(); return true; }
+      tell(joke.text); look(joke.state);
+      return true;
+    }
+    if (joke || !called || called.state === "wait" || called.id === judged) return false;
+    judged = called.id; joke = { kind: "call", who: called.name, state: called.state, text: called.say, until: time() + 6 };
+    if (called.state === "won") burst(.8);
+    return true;
+  }
+  function act(left) {  // the shake and "you're the DJ now": what shows this long before the drop, and after it
+    var pos = joke.n, here = Math.max(pos, shake ? shake.here : 0), mine = joke.kind === "shake", level = react(left, mine && here ? .3 * pos / here : 0) || 0;
+    if (left > 0 && left < .4) look("hold");
+    if (left > 3 && !mine) tell(joke.who + ", you're the DJ. Do something.", "", "", task(joke.who));
+    else if (left > 0) tell(String(Math.min(8, Math.ceil(left))), "num", !mine ? "" : left > 3 ? "Shake your phone!" : level > .6 ? "Don't stop!" : "Harder!", !mine ? "" : pos ? pos + " of " + here + " are at it" : "Or tap it like mad");
+    else {
+      if (box.hidden) return wipe();
+      if (!joke.done) boom(!mine ? .5 : pos ? Math.min(1, .25 + .75 * pos / Math.max(3, here)) : 0);
+      if (left > -2.4) tell("DROP", "big");
+      else if (left > -6) tell(!mine ? called && called.name === joke.who && called.id !== judged ? called.state === "wait" ? joke.who + ", the party is waiting. Check your phone." : "Wait for it\u2026" : "You did nothing. It was perfect." : pos ? pos === 1 ? "One phone did all that." : pos + " phones did that." : "Nobody shook. The DJ would be hurt.");
+      else wipe();
+    }
   }
   function drop(d, pos) {  // the next part that becomes a drop: [where it starts, the part before it]
     for (var i = 1; i < d.parts.length; i++) if (d.parts[i][2] === "drop" && d.parts[i - 1][2] !== "drop" && d.parts[i][0] > pos) return [d.parts[i][0], d.parts[i - 1][2]];
@@ -366,6 +535,8 @@
   }
   function jokes(t) {
     var m = plan && plan.mix, d, v, pos, speed, next, left, key;
+    if (!$("year").hidden) return wipe();
+    if (joke && joke.kind === "call") return verdict();
     if (t === null || !plan || !last || !last.jokes || !last.now || m && t > m.start - 8 && t < m.end) return wipe();
     d = m && t >= m.end && plan.b.s ? plan.b : plan.a;
     if (!d.s || !d.parts) return wipe();
@@ -378,26 +549,15 @@
         if (left <= 0) return wipe();
         if (left <= 8) tell(left > 4 ? "DJ not found. Searching\u2026" : "Still searching\u2026");
       }
-      else if (joke.kind === "shake") {
-        pos = shake && shake.id === joke.id ? joke.n = shake.n : joke.n;
-        if (left > 3) tell("Shake your phone!" + (pos ? " " + pos + " of " + Math.max(pos, shake ? shake.here : 0) + " are at it." : ""));
-        else if (left > 0) tell(String(Math.ceil(left)), "num");
-        else {
-          if (!joke.done) { joke.done = true; burst(pos ? Math.min(1, .25 + .75 * pos / Math.max(3, shake ? shake.here : 0)) : 0); }
-          if (left > -1.2) tell("DROP", "num");
-          else if (left > -5.2) tell(pos ? pos === 1 ? "One phone did all that." : pos + " phones did that." : "Nobody shook. The DJ would be hurt.");
-          else wipe();
-        }
+      else {
+        if (shake && shake.id === joke.id) joke.n = shake.n;
+        act(left);
       }
-      else if (left > 3) tell(joke.who + ", you're the DJ. Do something.");
-      else if (left > 0) tell(String(Math.ceil(left)), "num");
-      else if (left > -1.2) tell("DROP", "num");
-      else if (left > -5.2) tell("You did nothing. It was perfect.");
-      else wipe();
       return;
     }
+    if (!(shake && shake.at > t && shake.at - t < 16) && verdict()) return;
     if (near) {
-      if (d.title === near[0] && pos >= near[1] && pos < near[1] + .5) glitch();
+      if (d.title === near[0] && pos >= near[1] && pos < near[1] + .5) glitch(true);
       if (d.title !== near[0] || pos >= near[1]) near = null;
     }
     next = drop(d, pos);
@@ -406,27 +566,71 @@
     if (left < 1) near = [d.title, next[0]];
     key = d.title + "|" + next[0];
     if (shake && key !== chosen && Math.abs(t + left - shake.at) < 1.5) {
-      if (left <= 8 && left > 2) { chosen = key; joke = { kind: "shake", id: shake.id, n: 0, song: d.title, drop: next[0], at: t + left }; }
+      if (left <= 8.6 && left > 2) { chosen = key; heat = seen = 0; joke = { kind: "shake", id: shake.id, n: 0, song: d.title, drop: next[0], at: t + left }; }
       return;
     }
     if (left > 12 || key === chosen || m && t < m.start && t + left + 6 > m.start - 8) return;
     chosen = key;
-    joke = pick(d, next, t + left);
+    joke = called && called.state === "wait" ? null : pick(d, next, t + left);
     if (joke && left < (joke.kind === "dj" ? 9 : 7)) joke = null;  // this TV came too late for it
+    if (joke && joke.kind === "dj") wanted = joke.who;
   }
-  function glitch() {
-    $("title").className = "glitch";
-    setTimeout(function () { $("title").className = ""; }, 420);
+
+  // ---- the energy of the song that plays, 0 to 1: how loud it is, how fast, and which part. The title glitches and the edges
+  // of the screen light up on its beats: never in a calm song, once or twice a bar in a wild drop
+  var energy = 0, glow = 0, beaten = null, beatAt = 0, parted = "", glitched = 0, struck = -9, edge = document.body.insertBefore(el("div"), box),
+    PUSH = { drop: 1, full: .85, build: .8, body: .65, outro: .4, breakdown: .3, "break": .3, intro: .3 };
+  edge.id = "edge";
+  function part01(x) { return Math.max(0, Math.min(1, x)); }
+  function pulse(t, dt) {
+    var goal = 0, m, d = null, v, pos, i, sum = 0, part = "", b = null, now = time(), dim = quiet();
+    if (t !== null && last && last.now) {
+      m = plan.mix; d = m && plan.b.s && t >= (m.swap > m.start ? m.swap : m.end) ? plan.b : plan.a;
+      if (!d.s || !d.parts) d = null;
+    }
+    if (d) {
+      v = at(d, t); pos = v[0] / 100;
+      for (i = 0; i < BANDS; i++) sum += high[i] / BANDS;
+      for (i = 0; i < d.parts.length; i++) if (d.parts[i][0] <= pos + .05) part = d.parts[i][2];
+      if (sum > .02) goal = (PUSH[part] || .6) * (.25 + .4 * part01((sum - .15) / .4) + .35 * part01(((d.clear ? v[1] / 10 : 110) - 90) / 50));
+      if (part === "drop" && parted !== d.title + "|drop" && parted.indexOf(d.title + "|") === 0) glitch(true);
+      parted = d.title + "|" + part;
+      if (d.clear && d.bar) b = Math.floor((pos - d.first) / d.bar * 4);
+    }
+    energy += (goal - energy) * (1 - Math.exp(-dt / .7));
+    glow = dim ? 0 : glow * Math.exp(-dt * 5);
+    if (b !== null && beaten !== null && b !== beaten && now - beatAt > .34 && !dim) {  // never more than three a second
+      beatAt = now;
+      if (energy > .35) glow = Math.min(.85, (energy - .3) * 1.2) * (b % 4 ? .6 : 1);
+      if (energy > .25 && Math.random() < .42 * Math.pow((energy - .25) / .65, 2)) glitch(false);
+    }
+    beaten = b;
+    if (glow < .01) glow = 0;
+    v = glow.toFixed(2);
+    if (edge.style.opacity !== v) edge.style.opacity = v;
+  }
+  function glitch(hard) {  // hard: a drop starts
+    var t = time(), e = $("desk").hidden ? $("title") : $("mx-name"), wild = hard || energy > .7 && Math.random() < .6, all, some = [], i;
+    if (quiet() || $("now").className || t - (hard ? struck : glitched) < (hard ? 1.5 : .5)) return;
+    all = document.querySelectorAll("#artist, #lead, #party h2, #next b, .deck .t");
+    for (i = 0; i < all.length; i++) if (all[i].offsetWidth && all[i].textContent) some.push(all[i]);
+    if (hard) { struck = t; for (i = playing.length - 1; i >= 0; i--) if (playing[i][0] === e) rest(playing[i]); }
+    glitched = t;
+    i = some[Math.floor(Math.random() * some.length)];
+    if (hard) kick(i, "g2", 420); else if (i && Math.random() < .4) e = i;
+    kick(e, (wild ? "w" : "g") + (hard ? 1 : 1 + Math.floor(Math.random() * 4)), 420);
   }
 
   // ---- what the guests throw at this screen, and the burst when they shook their phones: on a canvas over everything.
   // A short question every 1.5 s, only while guests are here. Without news of its own the full one brings the shaking too
   var THINGS = { pizza: "\uD83C\uDF55", dance: "\uD83D\uDC83", chicken: "\uD83D\uDC14", tomato: "\uD83C\uDF45", shoe: "\uD83D\uDC5F", party: "\uD83C\uDF89" },
-    fx = $("fx"), flying = [], bits = [], since = -1, asking = false, flown = 0, COLORS = ["#ff7a4d", "#fff0ea", "#ff9a77", "#ffd166", "#c43a14"];
+    fx = $("fx"), flying = [], bits = [], since = -1, asking = false, flown = 0, COLORS = ["#ff7a4d", "#fff0ea", "#ff9a77", "#ffc2ab", "#c43a14"];
   function quick() {
     var r, body = { lite: 1 };
     if (asking || document.hidden || !last || !last.busy || $("party").hidden) return;
     if (since >= 0) body.since = since;
+    if (wanted) body.call = wanted;
+    wanted = "";
     asking = true;
     r = new XMLHttpRequest();
     r.open("POST", "/api/tv");
@@ -437,7 +641,7 @@
       asking = false;
       try { s = JSON.parse(r.responseText); } catch (e) { /* not the DJ */ }
       if (r.status !== 200 || !s || !s.ok || $("party").hidden) return;
-      since = s.n; shake = s.shake || null;
+      since = s.n; felt(s.shake); called = s.call || null;
       for (i = 0; i < s.throws.length; i++) fling(s.throws[i], i * 1.3 / s.throws.length);
     };
     r.onerror = r.ontimeout = function () { asking = false; };
@@ -492,6 +696,29 @@
       g.restore();
     }
     if (flying.length || bits.length) requestAnimationFrame(fly); else fx.hidden = true;
+  }
+
+  // ---- the New Year countdown: the last minute, then confetti. The DJ sends the seconds left; this screen's own clock isn't used
+  var year = null, yearT = 0, popped = 0, yearBye = 0;
+  function count12(y, half) {
+    year = y ? { at: half + y["in"], n: y.year } : null;
+    if (year && !yearT) { popped = 0; yearT = setInterval(midnight, 100); }
+  }
+  function midnight() {
+    var left = year ? year.at - time() : -99, soon = left <= 300 && left > 290, on = (soon || left <= 60) && left > -12, h = innerHeight, w = innerWidth, y = $("year"), n;
+    if (on && (y.hidden || yearBye)) { clearTimeout(yearBye); yearBye = 0; y.hidden = false; y.className = ""; cover("year", true, y); }
+    if (!on && !y.hidden && !yearBye) { cover("year", false); y.className += " bye"; yearBye = setTimeout(function () { yearBye = 0; y.hidden = true; }, 480); }
+    if (!on) { if (left <= -12) { clearInterval(yearT); yearT = 0; } return; }
+    y.className = left > 0 ? "" : "new";
+    write($("yr-top"), soon ? "5 minutes to go" : left > 0 ? year.n + " starts in" : "Happy New Year!");
+    n = String(left > 0 && !soon ? Math.ceil(left) : year.n);
+    if ($("yr-n").textContent !== n) { write($("yr-n"), n); if (left <= 10) $("yr-n").className = $("yr-n").className === "pop" ? "pop2" : "pop"; }  // the last ten land hard
+    write($("yr-low"), soon ? "Grab a drink and get everyone here." : "");
+    $("yr-top").style.fontSize = Math.round(Math.min(w * .1, h * .17)) + "px";
+    $("yr-n").style.fontSize = Math.round(Math.min(w * .36, h * .55)) + "px";
+    $("yr-low").style.fontSize = Math.round(h * .05) + "px";
+    if (left > 0) popped = 0;
+    else if (popped < 6 && -left >= popped * 1.5) burst(popped++ ? .6 : 1);
   }
 
   // ---- the 3D view: a sphere for each song that plays. orb.js loads when it is chosen; a slow TV goes back to the bars
@@ -560,15 +787,16 @@
     c.addEventListener("pointerup", function () { from = null; }); c.addEventListener("pointercancel", function () { from = null; });
   })();
 
-  // ---- the sound: this screen plays the DJ's stream itself. Browsers want a press first, so it never starts alone
-  var audio = $("audio"), want = false, sid = "", anchor = null, base = null, heardAt = 0, late = 0, learned = false, turns = 0, again = 0, retry = 0, tries = 0, stuck = 0;
+  // ---- the sound: this screen plays the DJ's stream itself. Browsers want a press first, so it never starts alone.
+  // It only joins a set that runs: the DJ page starts one
+  var audio = $("audio"), want = false, sid = "", anchor = null, base = null, heardAt = 0, late = 0, learned = false, turns = 0, again = 0, retry = 0, tries = 0, stuck = 0, parked = false;  // parked: it played, and waits for the next set
   var LEAD = "tvLead", lead = .5;  // seconds from asking to sound on this device, remembered for the next start
   try { lead = Math.min(3, Math.max(0, parseFloat(localStorage.getItem(LEAD)))) || .5; } catch (e) { /* private mode */ }
   function button(text, icon, go) { $("play-t").textContent = text; $("play-d").setAttribute("d", icon); $("play").className = go ? "go" : ""; }
   function idle() { button("Play here", "M4 1.500v17L18 10z", true); }
   function connect() {
     var p;
-    clearTimeout(retry); clearTimeout(stuck);
+    clearTimeout(retry); clearTimeout(stuck); retry = 0;
     sid = Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
     anchor = base = null; heardAt = late = 0; learned = false;
     button("Connecting", "M3 3h14v14H3z");
@@ -577,13 +805,22 @@
     if (p && p.catch) p.catch(function (e) { if (e && e.name === "NotAllowedError") stop(); });
     stuck = setTimeout(lost, 25000);
   }
-  function play() { want = true; tries = 0; connect(); if (last) fill(last); }
+  function play() { want = true; hush = parked = false; tries = 0; connect(); if (last) fill(last); }
   function stop() {
     if (!want) return;
-    want = false; clearTimeout(retry); clearTimeout(stuck);
+    want = parked = false; clearTimeout(retry); clearTimeout(stuck); retry = 0;
     anchor = base = null; late = 0;
     audio.pause(); audio.removeAttribute("src"); audio.load();
     idle();
+  }
+  function main() { return $("play").hidden ? $("tune") : $("play"); }  // the button that OK presses
+  function joins(set) {
+    if (want && !set && retry) { parked = true; clearTimeout(retry); retry = 0; heardAt = 0; idle(); }
+    else if (parked && set) { parked = false; tries = 0; connect(); }
+    var hide = !set && (!want || parked), b = document.activeElement, free = !b || b === document.body || b === $("play") || b === $("tune");
+    if ($("play").hidden === hide) return;
+    $("play").hidden = hide;
+    if (free && (TV || isFull())) setTimeout(function () { main().focus(); }, 0);
   }
   function lost() {  // the stream broke: try again, less often each time
     if (!want) return;
@@ -595,7 +832,7 @@
   audio.addEventListener("loadedmetadata", function () { if (base === null) base = audio.currentTime; });
   audio.addEventListener("playing", function () {
     if (!want) return;
-    clearTimeout(stuck); tries = 0; heardAt = heardAt || time();
+    clearTimeout(stuck); tries = 0; heardAt = heardAt || time(); tunes("");
     if (base === null) base = audio.currentTime;
     button("Stop", "M3 3h14v14H3z");
     clearTimeout(again); setTimeout(ask, 300);  // where in the mix does this stream start?
@@ -603,7 +840,7 @@
   audio.addEventListener("waiting", function () { if (want && heardAt) { clearTimeout(stuck); stuck = setTimeout(lost, 12000); } });
   audio.addEventListener("error", function () { if (want && audio.getAttribute("src")) lost(); });
   audio.addEventListener("ended", lost);
-  audio.addEventListener("pause", function () { if (want && heardAt && !audio.ended && !audio.error) setTimeout(function () { if (want && audio.paused && !audio.ended && !audio.error) stop(); }, 300); });  // paused from outside: a media key, or the TV itself
+  audio.addEventListener("pause", function () { if (want && heardAt && !audio.ended && !audio.error) setTimeout(function () { if (want && audio.paused && !audio.ended && !audio.error) { hush = true; stop(); } }, 300); });  // paused from outside: a media key, or the TV itself
   function heard() {  // the mix time this device plays now, null when it can't be measured
     if (!want || anchor === null || base === null || audio.paused || audio.readyState < 2 || time() - heardAt < 3) return null;
     var t = anchor + audio.currentTime - base, off = t - (time() - clock);
@@ -615,7 +852,43 @@
     }
     return t;
   }
-  $("play").addEventListener("click", function () { if (want) stop(); else play(); awake(); });
+  $("play").addEventListener("click", function () { if (want) { hush = true; stop(); } else play(); awake(); });
+
+  // ---- the intro music: over and over while nothing plays. Only a screen that was allowed is told its name
+  var intro = $("intro"), tune = "", on = false, hush = false, fading = 0, later = 0, blocked = false;  // hush: somebody stopped the sound on this screen. blocked: the browser wants a press first
+  function press() { return blocked && tune && !hush ? TV ? "Press OK on the remote for some music." : "Click anywhere for some music." : ""; }
+  function label() {
+    var text = press();
+    if (last && !last.now && !last.set && $("artist").textContent !== text) { put("artist", text); fit(); }
+    $("tune").className = text ? "go" : "";
+    $("tune").textContent = on ? "Stop intro" : "Play intro"; $("tune").hidden = !on && !tune;
+    if (!$("tune").hidden && $("play").hidden && document.activeElement === document.body && (TV || isFull())) $("tune").focus();
+  }
+  function tunes(name) {
+    if (!name && want && !parked && !heardAt) return;  // Play was pressed: until the DJ's stream sounds
+    tune = want && heardAt || time() < later ? "" : name;
+    if (tune && !hush) begin(); else soften();
+    label();
+  }
+  function begin() {  // a browser that wants a click first says no: the next answer tries again
+    var src = "/tv/sound?intro=" + tune, p;
+    clearInterval(fading); fading = 0; intro.volume = .8;
+    if (on && intro.getAttribute("src") === src) return;
+    if (intro.getAttribute("src") !== src) intro.src = src;
+    on = true;
+    p = intro.play();
+    if (p && p.catch) p.then(function () { blocked = false; label(); }, function (e) { if (e && e.name === "NotAllowedError") { on = false; blocked = true; label(); } });
+  }
+  function soften(now) {  // out in 2 s, or at once
+    var n = now ? 0 : 20;
+    function less() { if (n > 0) { intro.volume = .04 * --n; return; } clearInterval(fading); fading = 0; intro.pause(); }
+    if (on || now && fading) { on = false; clearInterval(fading); fading = setInterval(less, 100); less(); }
+    label();
+  }
+  intro.addEventListener("pause", function () { if (on && !intro.error) { on = false; hush = true; label(); } });  // paused from outside
+  intro.addEventListener("error", function () { if (intro.getAttribute("src")) { on = false; tune = ""; later = time() + 30; intro.removeAttribute("src"); label(); } });
+  document.addEventListener("click", function (e) { if (blocked && tune && !on && !hush && e.target !== $("tune")) begin(); });
+  $("tune").addEventListener("click", function () { hush = on; if (on) soften(); else begin(); label(); awake(); });
 
   // ---- full screen needs a key or a click; the screen stays awake where the browser can do that
   var FULL = root.requestFullscreen || root.webkitRequestFullscreen, still = 0;
@@ -634,13 +907,15 @@
     var k = e.keyCode, party = !$("party").hidden, b = document.activeElement;
     if (!party) { if (k === 13 && !real()) full(); return; }
     if (k === 37 || k === 39) {
-      k = [$("play"), $("view"), $("full")].filter(function (x) { return !x.hidden; }).concat(k);
+      k = [$("play"), $("tune"), $("view"), $("full")].filter(function (x) { return !x.hidden; }).concat(k);
       b = k.pop() === 37 ? k.indexOf(b) - 1 : k.indexOf(b) + 1;
       k[Math.max(0, Math.min(k.length - 1, b))].focus(); e.preventDefault();
     }
-    else if (k === 13 && b !== $("play") && b !== $("full") && b !== $("view")) { $("play").focus(); if (TV) $("play").click(); }
+    else if (k === 13 && b !== $("play") && b !== $("tune") && b !== $("full") && b !== $("view")) { b = main(); b.focus(); if (TV && !b.hidden && (b === $("play") || !on)) b.click(); e.preventDefault(); }
     else if (k === 415 || k === 179 || k === 10252 || k === 413 || k === 19) {  // the remote's own play, pause and stop keys
-      if (want ? k !== 415 : k !== 413 && k !== 19) $("play").click();
+      b = k !== 413 && k !== 19 || want ? main() : $("tune");
+      party = b === $("play") ? want : on;  // does it sound now?
+      if (!b.hidden && (k === 415 ? !party : party || k !== 413 && k !== 19)) b.click();
       e.preventDefault();
     }
   });
@@ -655,6 +930,8 @@
   addEventListener("resize", size);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
   document.addEventListener("fullscreenchange", size); document.addEventListener("webkitfullscreenchange", size);
-  idle(); size(); moved(); awake(); draw(); ask(); setInterval(quick, 1500);
+  idle(); size(); moved(); awake(); draw(); ask();
+  var beats = 0;
+  setInterval(function () { if (++beats % 3 === 0 || joke && joke.kind === "shake" && !joke.done) quick(); }, 500);  // faster while phones shake
   try { if (localStorage.getItem(VIEW) === "3d") choose(true); } catch (e) { /* private mode */ }
 })();

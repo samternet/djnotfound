@@ -31,7 +31,7 @@ class Lib:
 class DJ:
     def __init__(self):
         self.lib, self.lock = Lib(), threading.RLock()
-        self.queue, self.cur, self.nxt, self.mode, self.running = [], None, None, "", True
+        self.queue, self.cur, self.nxt, self.mode, self.running, self.closing = [], None, None, "", True, False
         self.now = SONG
 
     def now_playing(self, off=0.0):

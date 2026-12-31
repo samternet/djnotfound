@@ -32,6 +32,8 @@ BURST_S = 14.0   # audio every new listener gets at once (Safari wants a few sec
 DELAY_S = BURST_S - LEAD_S  # listeners hear the mix this much behind the render clock
 ENC_DELAY_S = 0.015  # measured: audio decoded from byte N of the MP3 stream is mix time N/bps minus ~15 ms
 PLAN_MARGIN_S = 12.0
+END_TAIL_S = 4.0  # after the last song, before the set stops: echoes ring out and slow players catch up
+QUIET_S = 15.0    # a speaker that reconnects by itself this soon after Stop DJ starts no new set
 BROKEN_S = 600.0  # a song whose file can't be read is left out this long
 
 
@@ -177,6 +179,10 @@ class DJ:
         self._misses, self._next_try = 0, 0.0  # such songs in a row; no fresh pick before this
         self._instead: dict | None = None  # the song to go on with when the one on air breaks off
         self.running = False
+        self.opening = False   # this set was begun with Start DJ: it warms up first
+        self.closing = False   # Stop DJ was pressed: the song on air is the last one
+        self._last_t: float | None = None  # mix time at which that song was over
+        self.ended_at = float("-inf")  # when Stop DJ last ended a set
         self.thread: threading.Thread | None = None
         self.encoder: subprocess.Popen | None = None
         self.t0 = 0.0
@@ -194,13 +200,19 @@ class DJ:
         has_rubberband()
 
     # ------------------------------------------------------------ listeners
-    def subscribe(self, loop: asyncio.AbstractEventLoop, sid: str | None = None, lead: float | None = None):
+    def subscribe(self, loop: asyncio.AbstractEventLoop, sid: str | None = None, lead: float | None = None, start_set: bool = True,
+                  begin: str | None = None):
+        """None if no set runs and this listener may not start one. Only Start DJ (begin: the last set_id its page saw, so an
+        old address asked for again doesn't count) and a speaker with the stream key (start_set) may."""
         with self.lock:
+            pressed = begin == self.set_id
+            if not self.running and not pressed and not (start_set and time.monotonic() - self.ended_at > QUIET_S):
+                return None
             self._lid += 1
             q: asyncio.Queue = asyncio.Queue(maxsize=700)
             self.listeners[self._lid] = (loop, q)
             if not self.running:
-                self._start()
+                self._start(pressed)
             # A new player gets the last BURST_S seconds at once. A repeat connection of the same player (iOS opens
             # two) starts at the same byte, so both carry the same timeline.
             prev = self.anchors.get(sid) if sid else None
@@ -270,8 +282,9 @@ class DJ:
                 self.listeners.pop(lid, None)
 
     # ------------------------------------------------------------ lifecycle
-    def _start(self):
-        log.info("set starting")
+    def _start(self, opening: bool = False):
+        log.info("set starting%s", " with a warm-up" if opening else "")
+        self.opening, self.closing, self._last_t = opening, False, None
         # guests' requests first, then YouTube songs
         self.queue.sort(key=lambda i: 0 if self.party.of(i) else 1 if i in self.lib.imports.songs else 2)
         self.running = True
@@ -319,6 +332,37 @@ class DJ:
             self._plan_job = None
             self.nxt_info = None
             self.pool_spec = {"type": "all"}
+            if self.closing:
+                self.closing, self.ended_at = False, time.monotonic()
+                if self.party.info:
+                    self.party.end()
+
+    def finish(self) -> dict:
+        """Stop DJ: the song on air (or the one being mixed in) plays to its end, then the set and the party are over."""
+        with self.lock:
+            if not self.running:
+                return {"ok": False, "reason": "not playing"}
+            if not self.closing:
+                log.info("last song of the set")
+                self.closing, self._last_t = True, None
+                self._plan_job = self._heard = self._instead = None
+                self._cancel_next()
+            return {"ok": True}
+
+    def keep_playing(self) -> dict:
+        """Takes Stop DJ back while the last song plays."""
+        with self.lock:
+            if not self.closing:
+                return {"ok": False, "reason": "The set is already over"}
+            self.closing, self._last_t = False, None
+            return {"ok": True}
+
+    def _closing_view(self, heard: float) -> dict | None:
+        if not self.closing:
+            return None
+        p = self.nxt or self.cur or (self.timeline[-1][0] if self.timeline else None)
+        end = self._last_t if self._last_t is not None else p.out_end if p else heard
+        return {"title": p.track.get("title") if p else None, "in": round(max(0.0, end - heard), 1)}
 
     def _read_encoder(self, enc: subprocess.Popen):
         while True:
@@ -341,6 +385,10 @@ class DJ:
             while self.running and self.encoder is enc:
                 with self.lock:
                     if not self.listeners and time.monotonic() - self.last_listener_at > config.IDLE_STOP_S:
+                        if self.encoder is enc:
+                            self._stop()
+                        return
+                    if self.closing and self._last_t is not None and time.monotonic() - self.t0 - DELAY_S > self._last_t + END_TAIL_S:
                         if self.encoder is enc:
                             self._stop()
                         return
@@ -391,6 +439,10 @@ class DJ:
 
     def _housekeeping(self):
         t = self.mixer.t
+        if self.cur is None and self.closing:
+            if self._last_t is None:
+                self._last_t = t
+            return
         if self.cur is None:
             if not self.lib.ready:  # the song list is still being built (start-up): wait without blocking
                 self.message = "Getting your library ready…"
@@ -399,7 +451,8 @@ class DJ:
             if time.monotonic() < self._next_try:
                 return
             again, self._instead = self._instead, None
-            first = self._queued() or again or P.pick_next(self._pool(), None, 1.0, self.mode, self.history, 0, self.beat_only)
+            first = self._queued() or again or P.pick_next(self._pool(), None, 1.0, self.mode, self.history, 0, self.beat_only,
+                                                              opening=self._warming() and not self.set_tracks)
             if first is None:
                 self.message = "Waiting for analysed songs…"
                 return
@@ -411,7 +464,7 @@ class DJ:
             self._on_air(self.cur, self.cur_info)
         if self.cur is not None:
             self._check_decks(t)
-        if self.nxt is None and self.cur is not None:
+        if self.nxt is None and self.cur is not None and not self.closing:
             self._poll_plan()
         if self._heard is not None:
             self._poll_heard()
@@ -420,7 +473,10 @@ class DJ:
             self.nxt, self.nxt_info, self.snapshot = None, None, None
             self._on_air(self.cur, self.cur_info)
         if self.cur is not None and self.nxt is None and t > self.cur.out_end:
-            self.cur = None  # nothing could be planned: start over with a fresh pick
+            self.cur = None  # nothing could be planned: start over with a fresh pick (or the last song is over)
+
+    def _warming(self) -> bool:
+        return self.opening and self.mode != "cooldown"
 
     def _break(self, track: dict, why: str):
         """Leave out a song that can't be read. When several fail in a row the whole folder may be away: slow down."""
@@ -645,7 +701,7 @@ class DJ:
               redo: dict | None = None):
         """redo: after a bad pre-listen, {"song": keep this next song (id) or None, "avoid": move types, "n": round}."""
         A = self.cur
-        if A is None:
+        if A is None or self.closing:
             return
         self._plan_gen += 1
         job = {"gen": self._plan_gen, "A": A, "done": False, "result": None, "error": False,
@@ -655,7 +711,8 @@ class DJ:
         queued = self._by_tempo() or (self._by_id().get(redo["song"]) if redo else None)
         pool = self._pool()
         key = self._ahead_key()
-        ctx = {"mode": self.mode, "history": list(self.history), "set_tracks": self.set_tracks,
+        warm = self._warming()
+        ctx = {"mode": self.mode, "opening": warm, "moves": "warmup" if warm and self.set_tracks < len(P.OPENING) else self.mode, "history": list(self.history), "set_tracks": self.set_tracks,
                "beat_only": self.beat_only, "length": self.length, "last_types": list(self.last_types),
                "now": self.mixer.t, "key": key, "chain": len(self.queue) <= 1,
                "avoid": frozenset(redo["avoid"]) if redo else frozenset(),
@@ -710,7 +767,7 @@ class DJ:
             best = None
             for sc, path in ranked:
                 cand = path[0]
-                q = P.transition_quality(A, cand, e, length=ctx["length"], mode=ctx["mode"],
+                q = P.transition_quality(A, cand, e, length=ctx["length"], mode=ctx["moves"],
                                          last_types=ctx["last_types"], soon=soon)
                 tot = sc * q * random.uniform(0.9, 1.1)
                 if best is None or tot > best[0]:
@@ -725,7 +782,7 @@ class DJ:
         # never plan past the end of A (a late re-plan would leave a gap): pull earliest in, keep 1.5 s to decode
         earliest = max(now + 1.5, min(earliest, A.out_end - 16.0))
         clean = self._clone(A)
-        kw = dict(soon=soon, length=ctx["length"], mode=ctx["mode"], last_types=ctx["last_types"], weights=self._move_weights(),
+        kw = dict(soon=soon, length=ctx["length"], mode=ctx["moves"], last_types=ctx["last_types"], weights=self._move_weights(),
                   avoid=ctx.get("avoid", frozenset()) | self._disliked(A.track, B))
         Bp, info = P.plan_transition(A, B, earliest, **kw)
         if abs(info.get("kick_left_ms") or 0) > P.SYNC_BAD_MS:
@@ -737,7 +794,7 @@ class DJ:
     def _chains(self, pool: list, cur: dict, ratio: float, ctx: dict, history: list, n: int, depth: int = P.AHEAD):
         t0 = time.monotonic()
         out = P.plan_ahead(pool, cur, ratio, ctx["mode"], history, n, ctx["beat_only"], self._sound_sims, depth=depth,
-                           liked=self._skip_weights())
+                           liked=self._skip_weights(), opening=ctx.get("opening", False))
         log.info("planned %d songs ahead in %.1f s", depth, time.monotonic() - t0)
         return out
 
@@ -986,6 +1043,8 @@ class DJ:
         with self.lock:
             if not self.running or self.cur is None:
                 return {"ok": False, "reason": "not playing"}
+            if self.closing:
+                return {"ok": False, "reason": "This is the last song"}
             old = self.nxt.track["id"] if self.nxt else None
             if not self._cancel_next():
                 return {"ok": False, "reason": "already mixing"}
@@ -998,6 +1057,8 @@ class DJ:
         with self.lock:
             if not self.running or self.cur is None:
                 return {"ok": False, "reason": "not playing"}
+            if self.closing:
+                return {"ok": False, "reason": "This is the last song"}
             old = self.nxt.track["id"] if self.nxt else None
             if old is not None and self.party.of(old):
                 return {"ok": False, "reason": "The next song is a guest's request. Remove it from the party list instead."}
@@ -1108,7 +1169,7 @@ class DJ:
 
     def _ahead_view(self) -> list[dict]:
         """The songs planned after the next one. Empty while your queue decides, or when the plan is out of date."""
-        if not self.running or not self.ahead or self.ahead[1] != self._ahead_key():
+        if not self.running or self.closing or not self.ahead or self.ahead[1] != self._ahead_key():
             return []
         nid, _, tracks = self.ahead
         if [q for q in self.queue if q != nid]:
@@ -1149,7 +1210,7 @@ class DJ:
         """Whether a skip would end the song listeners hear: not when the mix out of it has begun."""
         with self.lock:
             c = self.cur
-            if not self.running or c is None or (c.track["id"], round(c.out_start, 1)) != (now["id"], now["at"]):
+            if not self.running or self.closing or c is None or (c.track["id"], round(c.out_start, 1)) != (now["id"], now["at"]):
                 return False
             return self.nxt is None or self.mixer.t < min(self.nxt_info["t_start"], self.nxt.out_start) - 1.0
 
@@ -1243,7 +1304,8 @@ class DJ:
             if db:
                 db["side"] = getattr(nxt_p, "side", None) or ("B" if not da or da["side"] == "A" else "A")
             return {
-                "running": self.running, "listeners": len(self.listeners),
+                "running": self.running, "closing": self._closing_view(heard), "set_id": self.set_id,
+                "listeners": len(self.listeners),
                 "heard": round(heard, 3), "off": round(off, 3),
                 "deck_a": da, "deck_b": db,  # playing song first; each carries the deck it sits on ("side")
                 "queue": self._queue_view(), "ahead": self._ahead_view(),

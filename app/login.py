@@ -107,7 +107,7 @@ def _sign(text: str) -> str:
 
 
 PAGE = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DJ Not Found</title><style>
+<link rel="icon" type="image/png" href="data:,tab.png"><link rel="apple-touch-icon" href="data:,icon.png"><meta name="apple-mobile-web-app-title" content="DJ Not Found"><title>DJ Not Found</title><style>
 * { box-sizing: border-box; } body { margin: 0; min-height: 100dvh; display: grid; place-items: center; padding: 24px; background: #22090d; color: #fff0ea; font: 18px/1.45 system-ui, sans-serif; }
 form { width: 100%; max-width: 360px; display: grid; gap: 14px; } h1 { margin: 0; font-size: 40px; line-height: 1.05; } svg { display: block; width: 48px; height: 48px; margin: 0 0 10px -6px; fill: none; stroke: #ff7a4d; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; } p { margin: 0; }
 p:empty { display: none; } label { font-weight: 600; } input, button { width: 100%; height: 56px; border-radius: 8px; font: inherit; font-size: 19px; }
@@ -128,7 +128,7 @@ def _page(note: str = "", status: int = 200) -> HTMLResponse:
     return HTMLResponse(paint(PAGE).replace("NOTE", html.escape(note)).replace("FIELDS", fields), status_code=status, headers={"Cache-Control": "no-store"})
 
 
-def _speaker(request: Request) -> bool:
+def speaker(request: Request) -> bool:
     """A speaker with the stream key. It can listen and nothing else."""
     return (bool(config.STREAM_KEY) and request.scope["path"] == "/stream.mp3" and request.method in ("GET", "HEAD")
             and hmac.compare_digest(request.query_params.get("key", "").encode(), config.STREAM_KEY.encode()))
@@ -171,7 +171,7 @@ def guard(app):
         request = Request(scope, receive)
         if scope["path"] == "/login" and scope["method"] == "POST":
             return await (await _login(request))(scope, receive, send)
-        if _speaker(request):
+        if speaker(request):
             return await app(scope, receive, send)
         cookie = token()
         if cookie and hmac.compare_digest(request.cookies.get(COOKIE, "").encode(), cookie.encode()):

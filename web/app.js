@@ -464,6 +464,7 @@ function render(raw) {
   document.body.classList.toggle("run", s.running);
   if (live && s.running) updateMediaSession(live);
   setText($("#mini-t"), live ? live.title || "Untitled" : "Loading the first song");
+  $("#mini-t").classList.toggle("long", $("#mini-t").textContent.length > 50);
   if (!s.running) {
     setText($("#off-t"), on ? "Starting the set" : "Ready to play");
     setText($("#off-s"), L.analyzed < 2 ? `Waiting for songs: ${L.analyzed} of ${L.total} analysed.` : `The DJ mixes ${set.pool && set.pool.type !== "all" ? "your pick of songs" : `your ${n0(L.analyzed)} songs`} live.`);

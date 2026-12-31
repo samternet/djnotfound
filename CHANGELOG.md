@@ -5,7 +5,7 @@ What changed in each version, newest first.
 ## 1.2.5
 
 - The settings button on the DJ page is a gear
-- The settings show which version is running
+- The settings show which version is running, with a link to its GitHub page
 
 ## 1.2.4
 
